@@ -16,7 +16,7 @@ export default function Error({
   return (
     <main className="flex min-h-screen items-center justify-center px-6 py-16">
       <section className="max-w-md text-center">
-        <p className="text-xs font-medium tracking-[0.2em] text-amber-300 uppercase">
+        <p className="text-xs font-medium tracking-[0.2em] text-[#ff777c] uppercase">
           Something went wrong
         </p>
         <h1 className="mt-4 text-3xl font-semibold text-white">
@@ -26,7 +26,7 @@ export default function Error({
           Try loading the page again. Your booking state has not been submitted.
         </p>
         <button
-          className="mt-7 rounded-full bg-amber-300 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-amber-200 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+          className="mt-7 rounded-full bg-[#ed3b43] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#ff5158] focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
           onClick={reset}
         >
           Try again

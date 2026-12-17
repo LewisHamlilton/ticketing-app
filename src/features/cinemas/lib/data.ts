@@ -1,0 +1,130 @@
+import "server-only";
+import { prisma } from "@/server/db/client";
+import {
+  getDateKeys,
+  getTodayKey,
+  getZonedDayRange,
+  isDateKey,
+} from "@/features/movies/lib/dates";
+
+async function resolveCity(citySlug?: string) {
+  return citySlug
+    ? prisma.city.findUnique({ where: { slug: citySlug } })
+    : prisma.city.findUnique({ where: { slug: "singapore" } });
+}
+
+function dateContext(timeZone: string, requestedDate?: string) {
+  const today = getTodayKey(timeZone);
+  const selectedDate = isDateKey(requestedDate) ? requestedDate : today;
+  return {
+    today,
+    selectedDate,
+    dateOptions: getDateKeys(today),
+    ...getZonedDayRange(selectedDate, timeZone),
+  };
+}
+
+const showtimeInclude = {
+  where: {
+    movieId: { not: null },
+    status: "SCHEDULED" as const,
+  },
+  orderBy: { startsAt: "asc" as const },
+  include: {
+    auditorium: { select: { customFormatLabel: true } },
+    movie: {
+      select: {
+        id: true,
+        slug: true,
+        title: true,
+        posterPath: true,
+        certificate: true,
+        runtimeMinutes: true,
+      },
+    },
+    language: true,
+  },
+};
+
+export async function getCinemaDirectoryData(
+  citySlug?: string,
+  requestedDate?: string,
+) {
+  const city = await resolveCity(citySlug);
+  const timeZone = city?.timezone ?? "Asia/Singapore";
+  const date = dateContext(timeZone, requestedDate);
+  const [cinemas, cities] = await Promise.all([
+    city
+      ? prisma.cinema.findMany({
+          where: { cityId: city.id, isActive: true },
+          include: {
+            city: true,
+            facilities: { orderBy: { type: "asc" } },
+            auditoriums: {
+              include: {
+                showtimes: {
+                  ...showtimeInclude,
+                  where: {
+                    ...showtimeInclude.where,
+                    startsAt: { gte: date.start, lt: date.end },
+                  },
+                },
+              },
+            },
+          },
+          orderBy: { name: "asc" },
+        })
+      : Promise.resolve([]),
+    prisma.city.findMany({
+      where: { isActive: true },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, slug: true },
+    }),
+  ]);
+  return { city, cities, cinemas, ...date };
+}
+
+export async function getCinemaDetailData(
+  slug: string,
+  requestedDate?: string,
+) {
+  const cinema = await prisma.cinema.findUnique({
+    where: { slug },
+    include: { city: true },
+  });
+  if (!cinema || !cinema.isActive) return null;
+  const date = dateContext(cinema.timezone, requestedDate);
+  const fullCinema = await prisma.cinema.findUnique({
+    where: { id: cinema.id },
+    include: {
+      city: true,
+      facilities: { orderBy: { type: "asc" } },
+      auditoriums: {
+        where: {
+          showtimes: {
+            some: {
+              movieId: { not: null },
+              status: "SCHEDULED",
+              startsAt: { gte: date.start, lt: date.end },
+            },
+          },
+        },
+        include: {
+          showtimes: {
+            ...showtimeInclude,
+            where: {
+              ...showtimeInclude.where,
+              startsAt: { gte: date.start, lt: date.end },
+            },
+          },
+        },
+      },
+    },
+  });
+  if (!fullCinema) return null;
+  return { cinema: fullCinema, ...date };
+}
+
+export type CinemaDirectoryData = Awaited<
+  ReturnType<typeof getCinemaDirectoryData>
+>;

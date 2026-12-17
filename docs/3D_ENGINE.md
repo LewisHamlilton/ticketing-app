@@ -37,7 +37,7 @@ Provide a fully functional 2D seat map and/or structured seat list with row labe
 - Use instanced meshes or merged geometry for repeated seats, low-cost materials, bounded lighting/shadows, and frustum culling.
 - Provide low/medium detail profiles, limit pixel ratio on high-density displays, and pause rendering when hidden or idle where practical.
 - Handle WebGL absence/context loss, constrained devices, reduced motion, and user preference by offering 2D immediately.
-- Measure bundle size, first interactive time, memory, and frame time on representative desktop, tablet, and mobile devices. Set numeric budgets after establishing a baseline in Phase 4.
+- Measure bundle size, first interactive time, memory, and frame time on representative desktop, tablet, and mobile devices. Set numeric budgets after establishing a baseline in Phase 6.
 
 ## Validation criteria
 

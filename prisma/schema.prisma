@@ -1,0 +1,891 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AuditoriumFormat {
+  STANDARD
+  PREMIUM_LARGE_FORMAT
+  IMMERSIVE_AUDIO
+  PANORAMIC
+  EVENT
+  TWO_D
+  THREE_D
+  IMAX
+  IMAX_3D
+  IMAX_LASER
+  DOLBY_CINEMA
+  FOUR_DX              @map("4DX")
+  MX4D
+  SCREENX
+  OTHER
+}
+
+enum CinemaFacilityType {
+  PARKING
+  FOOD_AND_BEVERAGE
+  ACCESSIBLE_ENTRY
+  WHEELCHAIR_SEATING
+  RECLINER_SEATING
+  RESTROOM
+  PUBLIC_TRANSIT
+  PREPAID_PARKING
+}
+
+enum LayoutStatus {
+  DRAFT
+  PUBLISHED
+  RETIRED
+}
+
+enum ScreenGeometryType {
+  FLAT
+  CURVED
+  PANORAMIC
+}
+
+enum ShowtimeStatus {
+  SCHEDULED
+  CANCELLED
+  COMPLETED
+  SOLD_OUT
+}
+
+enum SeatAvailabilityStatus {
+  AVAILABLE
+  HELD
+  BOOKED
+  BLOCKED
+}
+
+enum SeatHoldStatus {
+  ACTIVE
+  CONVERTED
+  EXPIRED
+  RELEASED
+}
+
+enum BookingStatus {
+  PENDING_PAYMENT
+  CONFIRMED
+  CANCELLED
+  EXPIRED
+  REFUNDED
+}
+
+enum PaymentProvider {
+  RAZORPAY
+  DEMO
+}
+
+enum PaymentStatus {
+  CREATED
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  PARTIALLY_REFUNDED
+  REFUNDED
+}
+
+enum RefundStatus {
+  PENDING
+  PROCESSED
+  FAILED
+  CANCELLED
+}
+
+enum CouponDiscountType {
+  FIXED_AMOUNT
+  PERCENTAGE
+}
+
+enum FoodOrderStatus {
+  PLACED
+  ACCEPTED
+  PREPARING
+  READY
+  COLLECTED
+  CANCELLED
+}
+
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  CANCELLED
+  COMPLETED
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+  SMS
+  PUSH
+}
+
+enum Role {
+  CUSTOMER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  DEACTIVATED
+}
+
+model User {
+  id                  String         @id @default(cuid())
+  clerkUserId         String?        @unique
+  name                String?
+  email               String?        @unique
+  firstName           String?
+  lastName            String?
+  emailVerified       DateTime?
+  image               String?
+  profileImageUrl     String?
+  role                Role           @default(CUSTOMER)
+  status              UserStatus     @default(ACTIVE)
+  clerkUpdatedAt      BigInt?
+  clerkEventTimestamp BigInt?
+  deletedAt           DateTime?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+  accounts            Account[]
+  sessions            Session[]
+  seatHolds           SeatHold[]
+  bookings            Booking[]
+  foodOrders          FoodOrder[]
+  reviews             Review[]
+  favourites          Favourite[]
+  notifications       Notification[]
+  auditLogs           AuditLog[]
+
+  @@index([createdAt])
+  @@index([status, role])
+}
+
+model ClerkWebhookEvent {
+  id             String   @id
+  clerkUserId    String
+  eventType      String
+  eventTimestamp BigInt
+  processedAt    DateTime @default(now())
+
+  @@index([clerkUserId, eventTimestamp])
+  @@index([processedAt])
+}
+
+/// Deprecated Auth.js-compatible table. No application code may use this for authentication.
+/// Retained pending a separately reviewed data-safe migration.
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+/// Deprecated Auth.js-compatible table. This is not a Clerk session store.
+/// New seat holds require a Clerk-authenticated User and must not use sessionToken.
+model Session {
+  sessionToken String     @id
+  userId       String
+  expires      DateTime
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  seatHolds    SeatHold[]
+
+  @@index([userId])
+  @@index([expires])
+}
+
+/// Deprecated Auth.js-compatible table. Clerk owns verification and recovery tokens.
+/// Retained pending a separately reviewed data-safe migration.
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@index([expires])
+}
+
+model City {
+  id          String       @id @default(cuid())
+  name        String
+  slug        String       @unique
+  region      String?
+  countryCode String       @db.Char(2)
+  timezone    String
+  isActive    Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+  cinemas     Cinema[]
+  eventVenues EventVenue[]
+
+  @@index([countryCode, name])
+}
+
+model Movie {
+  id                 String          @id @default(cuid())
+  tmdbId             Int?            @unique
+  title              String
+  originalTitle      String?
+  slug               String          @unique
+  synopsis           String?         @db.Text
+  runtimeMinutes     Int?
+  releaseDate        DateTime?       @db.Date
+  certificate        String?
+  posterPath         String?
+  backdropPath       String?
+  originalLanguageId String?
+  metadataSource     String          @default("seed")
+  metadataUpdatedAt  DateTime?
+  tmdbVoteAverage    Float?
+  tmdbVoteCount      Int?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  originalLanguage   Language?       @relation("OriginalLanguage", fields: [originalLanguageId], references: [id], onDelete: SetNull)
+  genres             MovieGenre[]
+  languages          MovieLanguage[]
+  cast               MovieCast[]
+  crew               MovieCrew[]
+  showtimes          Showtime[]
+  reviews            Review[]
+  favourites         Favourite[]
+
+  @@index([releaseDate])
+  @@index([title])
+}
+
+model Genre {
+  id     String       @id @default(cuid())
+  name   String       @unique
+  slug   String       @unique
+  movies MovieGenre[]
+}
+
+model MovieGenre {
+  movieId String
+  genreId String
+  movie   Movie  @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  genre   Genre  @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([movieId, genreId])
+  @@index([genreId, movieId])
+}
+
+model Language {
+  id             String          @id @default(cuid())
+  code           String          @unique @db.VarChar(12)
+  englishName    String
+  nativeName     String?
+  originalMovies Movie[]         @relation("OriginalLanguage")
+  movieLanguages MovieLanguage[]
+  showtimes      Showtime[]
+
+  @@index([englishName])
+}
+
+model MovieLanguage {
+  movieId    String
+  languageId String
+  kind       String   @default("AUDIO")
+  movie      Movie    @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  language   Language @relation(fields: [languageId], references: [id], onDelete: Cascade)
+
+  @@id([movieId, languageId, kind])
+  @@index([languageId, movieId])
+}
+
+model Cast {
+  id          String      @id @default(cuid())
+  externalId  String?     @unique
+  name        String
+  profilePath String?
+  credits     MovieCast[]
+
+  @@index([name])
+}
+
+model MovieCast {
+  movieId       String
+  castId        String
+  characterName String?
+  billingOrder  Int     @default(0)
+  movie         Movie   @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  cast          Cast    @relation(fields: [castId], references: [id], onDelete: Cascade)
+
+  @@id([movieId, castId])
+  @@index([movieId, billingOrder])
+  @@index([castId])
+}
+
+model Crew {
+  id          String      @id @default(cuid())
+  externalId  String?     @unique
+  name        String
+  profilePath String?
+  credits     MovieCrew[]
+
+  @@index([name])
+}
+
+model MovieCrew {
+  movieId    String
+  crewId     String
+  department String?
+  job        String
+  movie      Movie   @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  crew       Crew    @relation(fields: [crewId], references: [id], onDelete: Cascade)
+
+  @@id([movieId, crewId, job])
+  @@index([movieId, department, job])
+  @@index([crewId])
+}
+
+model Cinema {
+  id          String           @id @default(cuid())
+  cityId      String
+  name        String
+  slug        String           @unique
+  address     String
+  postalCode  String?
+  timezone    String
+  latitude    Decimal?         @db.Decimal(9, 6)
+  longitude   Decimal?         @db.Decimal(9, 6)
+  isActive    Boolean          @default(true)
+  createdAt   DateTime         @default(now())
+  city        City             @relation(fields: [cityId], references: [id], onDelete: Restrict)
+  auditoriums Auditorium[]
+  facilities  CinemaFacility[]
+  foodItems   FoodItem[]
+  foodOrders  FoodOrder[]
+
+  @@index([cityId, isActive, name])
+}
+
+model CinemaFacility {
+  id          String             @id @default(cuid())
+  cinemaId    String
+  type        CinemaFacilityType
+  description String?
+  cinema      Cinema             @relation(fields: [cinemaId], references: [id], onDelete: Cascade)
+
+  @@unique([cinemaId, type])
+  @@index([type, cinemaId])
+}
+
+model EventVenue {
+  id           String       @id @default(cuid())
+  cityId       String
+  name         String
+  slug         String       @unique
+  address      String
+  timezone     String
+  latitude     Decimal?     @db.Decimal(9, 6)
+  longitude    Decimal?     @db.Decimal(9, 6)
+  isAccessible Boolean      @default(false)
+  city         City         @relation(fields: [cityId], references: [id], onDelete: Restrict)
+  auditoriums  Auditorium[]
+  events       Event[]
+
+  @@index([cityId, name])
+}
+
+model Auditorium {
+  id                String             @id @default(cuid())
+  code              String             @unique
+  cinemaId          String?
+  eventVenueId      String?
+  name              String
+  format            AuditoriumFormat   @default(STANDARD)
+  customFormatLabel String?
+  isAccessible      Boolean            @default(false)
+  createdAt         DateTime           @default(now())
+  cinema            Cinema?            @relation(fields: [cinemaId], references: [id], onDelete: Cascade)
+  eventVenue        EventVenue?        @relation(fields: [eventVenueId], references: [id], onDelete: Cascade)
+  layouts           AuditoriumLayout[]
+  showtimes         Showtime[]
+
+  @@index([cinemaId, format])
+  @@index([eventVenueId, format])
+}
+
+model AuditoriumLayout {
+  id           String          @id @default(cuid())
+  auditoriumId String
+  name         String
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  auditorium   Auditorium      @relation(fields: [auditoriumId], references: [id], onDelete: Cascade)
+  versions     LayoutVersion[]
+
+  @@unique([auditoriumId, name])
+  @@unique([id, auditoriumId])
+  @@index([auditoriumId])
+}
+
+model LayoutVersion {
+  id                          String             @id @default(cuid())
+  layoutId                    String
+  auditoriumId                String
+  version                     Int
+  status                      LayoutStatus       @default(DRAFT)
+  widthMeters                 Decimal            @db.Decimal(8, 3)
+  depthMeters                 Decimal            @db.Decimal(8, 3)
+  heightMeters                Decimal            @db.Decimal(8, 3)
+  screenGeometry              ScreenGeometryType
+  screenWidthMeters           Decimal            @db.Decimal(8, 3)
+  screenHeightMeters          Decimal            @db.Decimal(8, 3)
+  screenCenterXMeters         Decimal            @db.Decimal(8, 3)
+  screenCenterYMeters         Decimal            @db.Decimal(8, 3)
+  screenCenterZMeters         Decimal            @db.Decimal(8, 3)
+  screenCurvatureRadiusMeters Decimal?           @db.Decimal(8, 3)
+  screenArcDegrees            Decimal?           @db.Decimal(6, 3)
+  publishedAt                 DateTime?
+  createdAt                   DateTime           @default(now())
+  layout                      AuditoriumLayout   @relation(fields: [layoutId, auditoriumId], references: [id, auditoriumId], onDelete: Cascade)
+  rows                        LayoutRow[]
+  aisles                      LayoutAisle[]
+  seats                       Seat[]
+  showtimes                   Showtime[]
+
+  @@unique([layoutId, version])
+  @@unique([id, auditoriumId])
+  @@index([auditoriumId, status])
+}
+
+model LayoutRow {
+  id                String        @id @default(cuid())
+  layoutVersionId   String
+  label             String
+  sortOrder         Int
+  elevationYMeters  Decimal       @db.Decimal(8, 3)
+  rakeDegrees       Decimal       @default(0) @db.Decimal(6, 3)
+  curveRadiusMeters Decimal?      @db.Decimal(8, 3)
+  layoutVersion     LayoutVersion @relation(fields: [layoutVersionId], references: [id], onDelete: Cascade)
+  seats             Seat[]
+
+  @@unique([layoutVersionId, label])
+  @@unique([layoutVersionId, sortOrder])
+  @@index([layoutVersionId, sortOrder])
+}
+
+model LayoutAisle {
+  id              String             @id @default(cuid())
+  layoutVersionId String
+  label           String
+  widthMeters     Decimal            @db.Decimal(6, 3)
+  isStepFree      Boolean            @default(false)
+  layoutVersion   LayoutVersion      @relation(fields: [layoutVersionId], references: [id], onDelete: Cascade)
+  points          LayoutAislePoint[]
+
+  @@unique([layoutVersionId, label])
+  @@index([layoutVersionId])
+}
+
+model LayoutAislePoint {
+  id        String      @id @default(cuid())
+  aisleId   String
+  sortOrder Int
+  xMeters   Decimal     @db.Decimal(8, 3)
+  yMeters   Decimal     @db.Decimal(8, 3)
+  zMeters   Decimal     @db.Decimal(8, 3)
+  aisle     LayoutAisle @relation(fields: [aisleId], references: [id], onDelete: Cascade)
+
+  @@unique([aisleId, sortOrder])
+  @@index([aisleId, sortOrder])
+}
+
+model SeatCategory {
+  id                   String  @id @default(cuid())
+  code                 String  @unique
+  name                 String
+  description          String?
+  priceAdjustmentMinor BigInt  @default(0)
+  colorHex             String?
+  isAccessible         Boolean @default(false)
+  seats                Seat[]
+}
+
+model Seat {
+  id                     String         @id @default(cuid())
+  layoutVersionId        String
+  auditoriumId           String
+  rowId                  String
+  categoryId             String
+  code                   String
+  seatNumber             Int
+  positionXMeters        Decimal        @db.Decimal(8, 3)
+  positionYMeters        Decimal        @db.Decimal(8, 3)
+  positionZMeters        Decimal        @db.Decimal(8, 3)
+  rotationXDegrees       Decimal        @default(0) @db.Decimal(7, 3)
+  rotationYDegrees       Decimal        @default(0) @db.Decimal(7, 3)
+  rotationZDegrees       Decimal        @default(0) @db.Decimal(7, 3)
+  isWheelchairAccessible Boolean        @default(false)
+  isTransferSeat         Boolean        @default(false)
+  isCompanionSeat        Boolean        @default(false)
+  hasExtraLegroom        Boolean        @default(false)
+  accessibilityNotes     String?        @db.Text
+  isEnabled              Boolean        @default(true)
+  layoutVersion          LayoutVersion  @relation(fields: [layoutVersionId, auditoriumId], references: [id, auditoriumId], onDelete: Cascade)
+  row                    LayoutRow      @relation(fields: [rowId], references: [id], onDelete: Cascade)
+  category               SeatCategory   @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  showtimeSeats          ShowtimeSeat[]
+
+  @@unique([layoutVersionId, code])
+  @@unique([layoutVersionId, rowId, seatNumber])
+  @@unique([id, layoutVersionId, auditoriumId])
+  @@index([layoutVersionId, rowId])
+  @@index([categoryId, isEnabled])
+  @@index([isWheelchairAccessible, isEnabled])
+}
+
+model Showtime {
+  id                String           @id @default(cuid())
+  referenceCode     String           @unique
+  movieId           String?
+  eventId           String?
+  auditoriumId      String
+  layoutVersionId   String
+  languageId        String?
+  startsAt          DateTime
+  endsAt            DateTime
+  format            AuditoriumFormat
+  customFormatLabel String?
+  status            ShowtimeStatus   @default(SCHEDULED)
+  currency          String           @db.Char(3)
+  basePriceMinor    BigInt
+  createdAt         DateTime         @default(now())
+  movie             Movie?           @relation(fields: [movieId], references: [id], onDelete: Restrict)
+  event             Event?           @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  auditorium        Auditorium       @relation(fields: [auditoriumId], references: [id], onDelete: Restrict)
+  layoutVersion     LayoutVersion    @relation(fields: [layoutVersionId, auditoriumId], references: [id, auditoriumId], onDelete: Restrict)
+  language          Language?        @relation(fields: [languageId], references: [id], onDelete: SetNull)
+  seats             ShowtimeSeat[]
+  bookings          Booking[]
+  seatHolds         SeatHold[]
+  foodOrders        FoodOrder[]
+
+  @@unique([id, layoutVersionId])
+  @@index([startsAt, status])
+  @@index([movieId, startsAt, status])
+  @@index([eventId, startsAt, status])
+  @@index([auditoriumId, startsAt])
+  @@index([languageId, startsAt])
+}
+
+model ShowtimeSeat {
+  showtimeId      String
+  seatId          String
+  layoutVersionId String
+  auditoriumId    String
+  status          SeatAvailabilityStatus @default(AVAILABLE)
+  priceMinor      BigInt
+  holdId          String?
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+  showtime        Showtime               @relation(fields: [showtimeId, layoutVersionId], references: [id, layoutVersionId], onDelete: Cascade)
+  seat            Seat                   @relation(fields: [seatId, layoutVersionId, auditoriumId], references: [id, layoutVersionId, auditoriumId], onDelete: Restrict)
+  hold            SeatHold?              @relation(fields: [holdId, showtimeId], references: [id, showtimeId], onDelete: Restrict)
+  bookingItem     BookingItem?
+
+  @@id([showtimeId, seatId])
+  @@index([showtimeId, status])
+  @@index([holdId, showtimeId])
+}
+
+model SeatHold {
+  id             String         @id @default(cuid())
+  showtimeId     String
+  userId         String?
+  /// Legacy compatibility only; new holds must be owned by a Clerk-linked userId.
+  sessionToken   String?
+  idempotencyKey String         @unique @db.VarChar(128)
+  status         SeatHoldStatus @default(ACTIVE)
+  expiresAt      DateTime
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  releasedAt     DateTime?
+  showtime       Showtime       @relation(fields: [showtimeId], references: [id], onDelete: Cascade)
+  user           User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  session        Session?       @relation(fields: [sessionToken], references: [sessionToken], onDelete: SetNull)
+  seats          ShowtimeSeat[]
+  booking        Booking?
+
+  @@unique([id, showtimeId])
+  @@index([showtimeId, status, expiresAt])
+  @@index([userId, createdAt])
+  @@index([sessionToken])
+}
+
+model Booking {
+  id               String        @id @default(cuid())
+  bookingReference String        @unique
+  userId           String
+  showtimeId       String
+  seatHoldId       String?       @unique
+  couponId         String?
+  status           BookingStatus @default(PENDING_PAYMENT)
+  subtotalMinor    BigInt
+  discountMinor    BigInt        @default(0)
+  totalMinor       BigInt
+  currency         String        @db.Char(3)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  confirmedAt      DateTime?
+  user             User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  showtime         Showtime      @relation(fields: [showtimeId], references: [id], onDelete: Restrict)
+  seatHold         SeatHold?     @relation(fields: [seatHoldId], references: [id], onDelete: SetNull)
+  coupon           Coupon?       @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  items            BookingItem[]
+  payments         Payment[]
+  foodOrders       FoodOrder[]
+
+  @@unique([id, showtimeId])
+  @@index([userId, createdAt])
+  @@index([showtimeId, status, createdAt])
+  @@index([couponId])
+}
+
+model BookingItem {
+  id                   String       @id @default(cuid())
+  bookingId            String
+  showtimeId           String
+  seatId               String
+  seatCodeSnapshot     String
+  categoryNameSnapshot String
+  unitPriceMinor       BigInt
+  currency             String       @db.Char(3)
+  createdAt            DateTime     @default(now())
+  booking              Booking      @relation(fields: [bookingId, showtimeId], references: [id, showtimeId], onDelete: Cascade)
+  showtimeSeat         ShowtimeSeat @relation(fields: [showtimeId, seatId], references: [showtimeId, seatId], onDelete: Restrict)
+  ticket               Ticket?
+
+  @@unique([showtimeId, seatId])
+  @@index([bookingId])
+}
+
+model Payment {
+  id                String          @id @default(cuid())
+  bookingId         String
+  provider          PaymentProvider
+  providerOrderId   String?         @unique
+  providerPaymentId String?         @unique
+  amountMinor       BigInt
+  currency          String          @db.Char(3)
+  status            PaymentStatus   @default(CREATED)
+  idempotencyKey    String          @unique @db.VarChar(128)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  authorizedAt      DateTime?
+  capturedAt        DateTime?
+  booking           Booking         @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  refunds           Refund[]
+
+  @@index([bookingId, status])
+  @@index([provider, createdAt])
+}
+
+model Refund {
+  id               String       @id @default(cuid())
+  paymentId        String
+  providerRefundId String?      @unique
+  amountMinor      BigInt
+  currency         String       @db.Char(3)
+  status           RefundStatus @default(PENDING)
+  reason           String?      @db.Text
+  idempotencyKey   String       @unique @db.VarChar(128)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  processedAt      DateTime?
+  payment          Payment      @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@index([paymentId, status])
+  @@index([createdAt])
+}
+
+model Ticket {
+  id            String      @id @default(cuid())
+  bookingItemId String      @unique
+  ticketCode    String      @unique
+  qrTokenHash   String      @unique
+  issuedAt      DateTime    @default(now())
+  revokedAt     DateTime?
+  bookingItem   BookingItem @relation(fields: [bookingItemId], references: [id], onDelete: Cascade)
+
+  @@index([issuedAt])
+}
+
+model FoodItem {
+  id          String          @id @default(cuid())
+  cinemaId    String
+  sku         String
+  name        String
+  description String?
+  priceMinor  BigInt
+  currency    String          @db.Char(3)
+  isAvailable Boolean         @default(true)
+  cinema      Cinema          @relation(fields: [cinemaId], references: [id], onDelete: Cascade)
+  orderItems  FoodOrderItem[]
+
+  @@unique([cinemaId, sku])
+  @@index([cinemaId, isAvailable, name])
+}
+
+model FoodOrder {
+  id             String          @id @default(cuid())
+  orderReference String          @unique
+  userId         String
+  cinemaId       String
+  showtimeId     String?
+  bookingId      String?
+  status         FoodOrderStatus @default(PLACED)
+  subtotalMinor  BigInt
+  currency       String          @db.Char(3)
+  pickupCode     String
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  user           User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  cinema         Cinema          @relation(fields: [cinemaId], references: [id], onDelete: Restrict)
+  showtime       Showtime?       @relation(fields: [showtimeId], references: [id], onDelete: SetNull)
+  booking        Booking?        @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  items          FoodOrderItem[]
+
+  @@index([userId, createdAt])
+  @@index([cinemaId, status, createdAt])
+  @@index([showtimeId])
+  @@index([bookingId])
+}
+
+model FoodOrderItem {
+  id             String    @id @default(cuid())
+  foodOrderId    String
+  foodItemId     String
+  quantity       Int
+  unitPriceMinor BigInt
+  nameSnapshot   String
+  foodOrder      FoodOrder @relation(fields: [foodOrderId], references: [id], onDelete: Cascade)
+  foodItem       FoodItem  @relation(fields: [foodItemId], references: [id], onDelete: Restrict)
+
+  @@unique([foodOrderId, foodItemId])
+  @@index([foodItemId])
+}
+
+model Coupon {
+  id                    String             @id @default(cuid())
+  code                  String             @unique
+  description           String?
+  discountType          CouponDiscountType
+  amountOffMinor        BigInt?
+  percentageBasisPoints Int?
+  currency              String?            @db.Char(3)
+  startsAt              DateTime
+  endsAt                DateTime
+  maxRedemptions        Int?
+  redeemedCount         Int                @default(0)
+  isActive              Boolean            @default(true)
+  createdAt             DateTime           @default(now())
+  bookings              Booking[]
+
+  @@index([isActive, startsAt, endsAt])
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  userId    String
+  movieId   String
+  rating    Int
+  title     String?
+  body      String?  @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie     Movie    @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, movieId])
+  @@index([movieId, createdAt])
+  @@index([rating, createdAt])
+}
+
+model Favourite {
+  id        String   @id @default(cuid())
+  userId    String
+  movieId   String?
+  eventId   String?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie     Movie?   @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  event     Event?   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([movieId])
+  @@index([eventId])
+}
+
+model Event {
+  id           String      @id @default(cuid())
+  eventVenueId String
+  title        String
+  slug         String      @unique
+  description  String?     @db.Text
+  category     String
+  status       EventStatus @default(DRAFT)
+  startsAt     DateTime?
+  endsAt       DateTime?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  eventVenue   EventVenue  @relation(fields: [eventVenueId], references: [id], onDelete: Restrict)
+  showtimes    Showtime[]
+  favourites   Favourite[]
+
+  @@index([eventVenueId, status, startsAt])
+  @@index([category, status])
+}
+
+model Notification {
+  id        String              @id @default(cuid())
+  userId    String
+  channel   NotificationChannel @default(IN_APP)
+  kind      String
+  title     String
+  body      String              @db.Text
+  payload   Json?
+  readAt    DateTime?
+  sentAt    DateTime?
+  createdAt DateTime            @default(now())
+  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@index([channel, sentAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  action     String
+  entityType String
+  entityId   String?
+  requestId  String?
+  metadata   Json?
+  occurredAt DateTime @default(now())
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId, occurredAt])
+  @@index([userId, occurredAt])
+  @@index([action, occurredAt])
+  @@index([requestId])
+}

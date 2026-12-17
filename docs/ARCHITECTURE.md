@@ -2,7 +2,7 @@
 
 ## Scope and status
 
-This document describes the target architecture, not a completed product. The Phase 1 foundation scaffold exists; catalog, identity, inventory, payment, realtime, and 3D workflows are not implemented. Validate architecture details during their approved phases and record decisions before they become hard dependencies.
+This document describes the target architecture and current implementation boundary. Phases 1–4 and Phase 5 movie/cinema discovery are implemented. Seat inventory operations, booking, payment, realtime, and interactive 3D workflows remain for later approved phases. Clerk is the permanent and exclusive identity provider; see [AGENTS.md](../AGENTS.md) for the mandatory rules that govern every phase.
 
 ## System shape
 
@@ -10,7 +10,7 @@ This document describes the target architecture, not a completed product. The Ph
 Browser
   ├─ Next.js App Router pages and server-rendered catalog/detail content
   ├─ Client booking UI, 2D seat map, and lazy-loaded React Three Fiber viewer
-  └─ Auth.js session
+  └─ Clerk session (Clerk is the identity provider)
         │ HTTPS / server actions or route handlers
         ▼
 Next.js application services
@@ -28,7 +28,7 @@ Keep the initial deployment as a modular monolith. Define service boundaries in 
 
 - **Catalog:** movies/events, venues, auditoriums, formats, showtimes, and content-provider adapters. TMDB is for movie metadata, not the booking system of record.
 - **Seat inventory:** server-authoritative seat status, temporary holds, expirations, and booking confirmation. Clients may optimistically reflect a pending choice but must reconcile against server state.
-- **Identity:** Auth.js session and user identity. Authorization is enforced server-side for every protected operation.
+- **Identity:** Clerk owns credentials, sessions, verification, recovery, and identity. Official Clerk server helpers resolve the signed-in identity; `clerkUserId` links it to the internal PostgreSQL `User`. Signed webhooks synchronize profile changes. CineView roles and resource ownership remain in PostgreSQL and are checked server-side for every protected operation.
 - **Payments:** payment order creation and signature/webhook verification on the server. Never trust browser-reported payment success. Keep payment provider IDs and status transitions auditable.
 - **Realtime:** Socket.IO broadcasts inventory changes as a latency optimization. PostgreSQL remains authoritative; clients refetch or reconcile after disconnects and missed events.
 - **Experience:** reusable responsive UI, accessible 2D seat-map path, and an optional 3D viewer loaded only where supported and useful.
@@ -43,6 +43,12 @@ Keep the initial deployment as a modular monolith. Define service boundaries in 
 6. Expired or failed holds are released safely. Retry and duplicate webhook handling must not create duplicate bookings or charges.
 
 Exact transaction isolation, hold duration, retry behavior, and provider event handling are implementation decisions for the booking phase.
+
+## Identity and authorization flow
+
+The Clerk Next.js SDK provides sign-in/sign-up and profile controls. Clerk middleware initializes request context; centralized server helpers still enforce authentication, admin role, and resource ownership close to database reads. Same-site redirect validation prevents open redirects. The local user is synchronized by signed, idempotent `user.created`, `user.updated`, and `user.deleted` webhooks; first-request provisioning requires a verified primary email and never joins an existing account by email. User deletion deactivates and anonymizes identity fields but retains the internal row and related booking history. The webhook event ledger prevents retries and late profile updates from restoring a deleted account.
+
+Before a seat hold, booking confirmation, checkout, booking-history read, ticket download, review submission, or favourite change, require Clerk-authenticated identity and resolve the internal user through `getCurrentUser()`. Protect each route handler and Server Action independently. Admin checks use the PostgreSQL role through `requireAdmin()`. Socket.IO handshakes must verify Clerk session tokens server-side and derive identity from the verified token; client-supplied user IDs are never authoritative. Clerk webhook and payment webhook signature verification must work independently of a user session. See [Authentication](AUTHENTICATION.md) for setup and operational details.
 
 ## Rendering and data loading
 
@@ -62,3 +68,17 @@ Exact transaction isolation, hold duration, retry behavior, and provider event h
 ## Deployment shape
 
 Local development uses Docker for PostgreSQL and Redis. Production topology, hosting vendor, object storage, email/SMS, CDN, monitoring, backups, and data-retention policies remain open decisions. Secrets are supplied through deployment environment configuration and are never committed.
+
+## Phase 3 discovery presentation
+
+The homepage and discovery routes are React Server Components that query seeded Prisma records through `src/features/discovery/lib/data.ts`. Client components are limited to interactions that need browser state: the featured carousel, city selector, and accessible quick-view dialog. Search is submitted through URL parameters and filters movies, genres, and events on the server. A selected city scopes movies, showtimes, events, and cinema formats. Local demo images are stored in `public/images/movies` and their paths live in seeded movie rows.
+
+The UI renders an explicit catalog-unavailable alert when PostgreSQL is offline, and category-specific empty states when a city has no matching records. Demo offers are labeled seeded data; no client action claims to complete booking, checkout, or coupon redemption.
+
+## Phase 5 movie and cinema discovery
+
+Movie listing/detail pages call a server-only, Zod-validated TMDB adapter and persist compatible metadata by TMDB ID. The Bearer read token is read from `TMDB_API_KEY`; responses use a 7-second request timeout and Next.js 30-minute revalidation. Search, now playing, upcoming, popular, genres, language names, details, certification, cast/crew, ratings, YouTube trailers, posters, and backdrops are supported. TMDB ratings remain separate from CineView user reviews. If the token is missing or the provider fails, catalog queries continue from PostgreSQL seed/local rows and show an explicit notice. The token is never sent to a Client Component. Posters and backdrops use TMDB's image CDN when metadata provides an image path; existing local demo art remains the fallback. Check TMDB's current [API terms](https://developer.themoviedb.org/docs/faq) before commercial use; API access is non-commercial by default. CineView is not endorsed by TMDB.
+
+Cinema pages query only CineView's own `Showtime` and auditorium relations for showtimes, formats, prices, languages, and local booking links. Calendar ranges are calculated using the cinema's configured IANA timezone. TMDB does not provide this application's real cinema schedule or seat availability. The booking route currently verifies and displays a local showtime preview only; seat selection, holds, checkout, and tickets remain outside Phase 5.
+
+Favourite and review Server Actions resolve the internal user through the centralized Clerk `requireAuth()` helper before reading/mutating PostgreSQL. Local reviews are unique per user/movie; provider ratings are displayed as a separate metric. TMDB attribution lives in the About & Credits route. Review submission is not permitted anonymously.

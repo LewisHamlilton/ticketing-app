@@ -1,70 +1,70 @@
 # Development Roadmap
 
-This plan is gated: complete one phase, review its concrete result, and obtain user approval before starting the next phase. Do not implement the application before approval of the plan.
+This plan is gated: complete one approved phase, review its result, and obtain user approval before starting another. Clerk is the permanent identity provider. The mandatory rules in [AGENTS.md](../AGENTS.md) supersede any historical authentication instructions.
 
 ## Phase 0 — Planning and approval
 
-**Complete.** Project rules, proposed architecture, database and 3D design, milestones, risks, and acceptance criteria were drafted and approved.
-
-**Acceptance criteria:** requested planning files exist; current status is explicit; no app behavior is represented as implemented; user reviews and approves the plan.
-
-**Review:** Approved by the user before Phase 1 began.
+**Complete.** Architecture, phase gates, risks, and acceptance criteria were drafted and approved.
 
 ## Phase 1 — Foundation and visual system
 
-**Complete.** Created the Next.js App Router project, npm dependency set and lockfile, Tailwind/shadcn foundation, shared layout, responsive landing page, lint/typecheck/test/build scripts, `.env.example`, Docker Compose for local PostgreSQL and Redis, health/error states, and documented setup. No catalog demo data was needed in this foundation phase; future product routes are labeled as planned.
+**Complete.** Next.js App Router, TypeScript, Tailwind/shadcn, npm lockfile, lint/type/test/build scripts, Docker Compose, environment template, health/error states, landing page, and setup docs.
 
-**Acceptance criteria:** clean local setup follows README; app starts without external credentials; health/empty/error/loading states are usable; lint, type checking, tests, and production build pass; no secrets are present.
+## Phase 2 — Database architecture
 
-**Verification:** `npm ci`, lint, type checking, Vitest, Prettier check, production build, and local HTTP checks passed. Docker runtime could not be exercised because Docker is not installed on the inspected Mac.
+**Complete.** PostgreSQL/Prisma relational schema, versioned auditorium geometry, showtime-specific seat inventory, transaction constraints, migrations, deterministic seed, and DB verification.
 
-## Phase 2 — Catalog and discovery
+## Phase 3 — Frontend design system and discovery homepage
 
-Implement movie/event, venue, auditorium, format, and showtime browsing using seeded data first; add a TMDB adapter behind a typed boundary; deliver responsive browse, detail, and showtime selection pages.
+**Complete.** Original responsive CineView design system, seeded homepage, discovery sections, city selection, navigation, event catalog, and movie quick view.
 
-**Acceptance criteria:** seeded mode works without TMDB credentials; provider failure is visible and recoverable; schemas validate inputs; core pages work at desktop, tablet, and mobile widths; unit and browser checks cover discovery.
+## Phase 4 — Authentication and user management
 
-## Phase 3 — Seat inventory and accessible 2D booking
+**Complete.** Clerk sign-in/sign-up/profile, Clerk-to-PostgreSQL user synchronization, signed webhooks, database-owned roles, ownership helpers, and protected account surfaces. Legacy Auth.js-compatible schema remnants are unused and retained as a data-preservation measure.
 
-Define relational inventory, database constraints, seat-map configuration, server-authoritative seat availability and transactional holds. Build accessible 2D seat selection and keep state ready for a second renderer.
+## Phase 5 — Movies, cinemas, and showtimes
 
-**Acceptance criteria:** concurrent requests cannot both hold the same seat; expiry and release behavior is deterministic; UI exposes status and errors accessibly; backend state wins after refresh/reconnect; tests cover conflicts and expiry.
+**Implemented and verified.** Added a server-side TMDB adapter for movie metadata with a seeded/local fallback; movie search and catalog filters; movie detail with metadata, artwork, credits, trailer, and review surfaces; cinema listings, facilities, dates, supported projection formats, prices, and local showtimes; and navigation to a clearly labeled booking preview. PostgreSQL is the only source for CineView showtime and inventory data. TMDB is never treated as cinema inventory. Clerk authentication is required server side for favourite and review mutations.
 
-## Phase 4 — 3D auditorium viewer
+**Acceptance criteria:** no provider secret reaches the browser; missing or unavailable TMDB uses local seeded data with a visible status; date ranges honor each cinema's IANA timezone; city, genre, language, format, availability, and search filters work; movie and cinema details link correctly; local showtimes link to an accurate local booking preview; metadata and local review ratings remain distinct; favourites/reviews require a Clerk-linked internal user; all category routes and controls are responsive and labeled; TMDB attribution is present; quality and browser checks are recorded.
 
-Add typed auditorium geometry and format presets; 3D selection synchronized with 2D; orbit, zoom, pan, seat preview, first-person view, and geometry-based recommendations; add performance budgets and fallback behavior.
+## Phase 6 — Seat inventory and accessible 2D booking
 
-**Acceptance criteria:** interactions select the same seats in 2D and 3D; layouts support configured geometry and screen variants; keyboard/screen-reader booking remains possible in 2D; viewer degrades gracefully without WebGL; representative ordinary devices meet agreed frame-time and load budgets.
+Implement server-authoritative availability, concurrent multi-seat holds, expiry, release, and the accessible 2D seat map using the Phase 2 inventory schema. Require verified Clerk authentication and resolve the internal user before acquiring holds or confirming a booking. Do not use legacy `Session` or `SeatHold.sessionToken` fields.
 
-## Phase 5 — Payments and booking lifecycle
+**Acceptance criteria:** concurrent requests cannot hold the same seat; expiry and release are deterministic; UI exposes status/errors accessibly; backend state wins after refresh/reconnect; conflict and expiry tests pass.
 
-Add Razorpay test-mode order creation, server-side verification, webhook handling, idempotent confirmation, booking history/confirmation, and expired/failed payment recovery.
+## Phase 7 — 3D auditorium viewer
 
-**Acceptance criteria:** no client-only payment state confirms a booking; duplicate or out-of-order callbacks do not duplicate effects; amount and booking association are verified; test-mode end-to-end path is documented and tested.
+Add typed auditorium geometry and format presets; synchronize selection with the 2D map; add orbit, zoom, pan, selected-seat preview, first-person view, geometry-based recommendations, and reduced-capability rendering fallbacks.
 
-## Phase 6 — Realtime, hardening, and release readiness
+**Acceptance criteria:** 2D and 3D share selected seat identities; flat/curved/panoramic screens and configurable layouts render; keyboard and screen-reader users can complete the 2D path; no-WebGL fallback works; performance budgets are measured on ordinary devices.
 
-Add Redis/Socket.IO availability updates with authoritative reconciliation; strengthen rate limits, monitoring, accessibility, performance, backup/recovery, and operational runbooks.
+## Phase 8 — Payments and booking lifecycle
 
-**Acceptance criteria:** stale/reconnected clients reconcile from server state; realtime outages do not corrupt inventory; critical flows pass agreed Playwright and accessibility checks; lint, typecheck, tests, and production build pass; release and rollback procedures are documented.
+Add Razorpay test-mode order creation, server verification, independent payment webhooks, idempotent confirmation, booking history/tickets, and failed/expired recovery. Customer checkout and booking access require Clerk authentication.
 
-## Proposed dependency groups
+**Acceptance criteria:** browser-only payment success cannot confirm a booking; duplicate/out-of-order callbacks are safe; amount/order mapping is checked; test-mode lifecycle is documented and covered.
 
-Use the user-specified stack: Next.js App Router, React, TypeScript, Tailwind CSS, shadcn/ui, Motion, Three.js, React Three Fiber, Drei, PostgreSQL, Prisma, Redis, Socket.IO, Auth.js, Zustand, Zod, Razorpay, TMDB, Vitest, Playwright, and Docker. Select package versions at Phase 1 from stable releases that explicitly support one another; verify the React/Next.js, Three.js/R3F/Drei, Prisma/database, and Auth.js/Next.js compatibility combinations before locking. Avoid prereleases unless separately approved and justified. Keep provider SDKs behind adapters so versions and APIs can change without spreading through domain code.
+## Phase 9 — Realtime, hardening, and release readiness
+
+Add Redis/Socket.IO availability broadcasts with authoritative reconciliation; verify Clerk session tokens for Socket.IO handshakes and derive identity only from verified claims. Strengthen rate limits, observability, accessibility, performance, backups, and operational runbooks.
+
+**Acceptance criteria:** reconnects reconcile against persisted state; realtime outages do not corrupt inventory; critical flows pass agreed browser/accessibility checks; quality gates and rollback procedures pass.
 
 ## Main risks and mitigations
 
-| Risk                                                    | Mitigation                                                                                                        |
-| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Seat double booking under concurrent requests           | Database constraints and transactional holds; Redis is not the inventory authority. Test contention.              |
-| Payment callback duplication, delay, or spoofing        | Server-side signature/webhook verification, idempotent state transitions, amount/order checks, and audit trail.   |
-| 3D performance or WebGL limitations on ordinary devices | Lazy-load viewer, limit draw calls and geometry, support reduced detail, measure real devices, keep full 2D path. |
-| Divergence between 2D and 3D seat states                | One shared typed selection store, same seat IDs, renderer-independent domain model, synchronization tests.        |
-| Misleading or unavailable movie data                    | Seeded demo mode, clear mode indicator, provider adapter, explicit loading/error states.                          |
-| Unclear seat geometry or misleading sightline preview   | Calibrated auditorium data, documented coordinate conventions, validation scenes, explain recommendation factors. |
-| Scope expansion before booking integrity is established | Phase gates; approve each phase only after acceptance review.                                                     |
-| Secrets or personal/payment data exposed                | Server-only secrets, minimal logs, environment examples without values, security review in hardening phase.       |
+| Risk                                     | Mitigation                                                                                                           |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| TMDB outage or policy change             | Server adapter, cache, visible seeded fallback, provider attribution, and licensing review before commercial launch. |
+| Mistaking metadata for inventory         | Store and query CineView showtimes separately; only local showtime records expose booking links.                     |
+| Cinema date/timezone errors              | Use each cinema's IANA timezone and test boundary/DST behavior.                                                      |
+| Seat double booking                      | Database constraints and transactional holds; Redis is not inventory authority.                                      |
+| Payment callback duplication or spoofing | Independent signature verification, idempotent transitions, amount/order checks, and audit trail.                    |
+| 3D performance/WebGL limits              | Lazy loading, reduced geometry, device measurements, and a complete 2D path.                                         |
+| Identity or role escalation              | Clerk ID mapping, verified provisioning, no email-based linking, server-only roles, and signed webhook processing.   |
+| Secret or personal/payment data exposure | Server-only secrets, minimal logs, placeholders in templates, and security review.                                   |
 
 ## Quality gates
 
-Run lint, type checking, tests, and production builds at the gates defined by each approved phase, with all four required for release readiness. Add focused tests as part of implementation; do not claim unexecuted checks passed. Keep accessibility, responsive layout, and backend-authoritative inventory criteria in every relevant phase review.
+Run lint, type checking, tests, and production builds at the gate for each approved phase. Run DB integration checks only against a configured local/test database. Do not claim checks that were not executed. Keep accessibility, responsive behavior, and backend-authoritative inventory in every relevant review.
