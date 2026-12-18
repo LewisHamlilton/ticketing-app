@@ -154,6 +154,90 @@ async function CinemasContent({ searchParams }: PageProps<"/cinemas">) {
                 );
               })}
             </div>
+            {data.theatreListings.length > 0 && (
+              <section
+                className="mt-12"
+                aria-labelledby="external-listings-title"
+              >
+                <p className="text-[10px] font-semibold tracking-[.18em] text-amber-200/80 uppercase">
+                  Imported dated dataset · partial coverage
+                </p>
+                <h2
+                  id="external-listings-title"
+                  className="mt-2 text-2xl font-semibold"
+                >
+                  More cinemas in {data.city?.name}
+                </h2>
+                <p className="mt-2 max-w-3xl text-sm leading-6 text-white/50">
+                  These source listings are dated{" "}
+                  {formatDateLabel(data.selectedDate)}. Expired screenings are
+                  hidden. Formats and times come from the supplied source;
+                  prices, seat availability and auditorium numbers were not
+                  provided, so these listings link out and cannot be booked
+                  through CineView.
+                </p>
+                <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  {data.theatreListings.map((theatre) => (
+                    <article
+                      key={theatre.id}
+                      className="rounded-2xl border border-amber-200/15 bg-[#171516] p-5"
+                    >
+                      <p className="text-[10px] tracking-[.18em] text-amber-100/60 uppercase">
+                        External listing · {theatre.coverage}
+                      </p>
+                      <h3 className="mt-2 text-lg font-semibold">
+                        <Link
+                          href={`/cinemas/listings/${theatre.city.slug}/${theatre.slug}?date=${encodeURIComponent(data.selectedDate)}`}
+                          className="hover:text-[#ff7a7e]"
+                        >
+                          {theatre.name}
+                        </Link>
+                      </h3>
+                      <p className="mt-1 text-xs text-white/40">
+                        {theatre.showtimes.length} future screenings listed
+                      </p>
+                      {theatre.showtimes.length > 0 ? (
+                        <ul className="mt-4 space-y-3">
+                          {theatre.showtimes.slice(0, 4).map((showtime) => (
+                            <li
+                              key={showtime.id}
+                              className="border-t border-white/[.07] pt-3"
+                            >
+                              <p className="text-sm">
+                                {showtime.movie?.title ?? showtime.movieTitle}
+                              </p>
+                              <p className="mt-1 text-xs text-white/45">
+                                {new Intl.DateTimeFormat("en", {
+                                  hour: "numeric",
+                                  minute: "2-digit",
+                                  timeZone: theatre.city.timezone,
+                                }).format(showtime.startsAt)}
+                                {showtime.format ? ` · ${showtime.format}` : ""}
+                                {showtime.language
+                                  ? ` · ${showtime.language}`
+                                  : ""}
+                              </p>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="mt-4 text-xs text-white/40">
+                          No unexpired screenings in this dated dataset.
+                        </p>
+                      )}
+                      <a
+                        href={theatre.sourceUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-5 inline-flex text-xs text-[#ff9a9e] underline underline-offset-4"
+                      >
+                        Check source listing
+                      </a>
+                    </article>
+                  ))}
+                </div>
+              </section>
+            )}
             {data.cinemas.length === 0 && (
               <p className="mt-10 text-sm text-white/45">
                 No cinemas are listed in this city yet.

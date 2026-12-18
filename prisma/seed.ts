@@ -745,6 +745,92 @@ async function main() {
     },
   });
 
+  const experiences = [
+    [
+      "event-comedy-laugh-lab",
+      "Laugh Lab Live",
+      "COMEDY",
+      "A late-night stand-up showcase from Singapore's rising comics.",
+      "2026-12-21T12:00:00.000Z",
+    ],
+    [
+      "event-sports-courtside",
+      "Courtside Finals Night",
+      "SPORTS",
+      "A live indoor basketball finals watch party with fan activities.",
+      "2026-12-22T12:00:00.000Z",
+    ],
+    [
+      "event-theatre-midsummer",
+      "A Midsummer Reframed",
+      "THEATRE",
+      "An intimate contemporary staging of Shakespeare's woodland comedy.",
+      "2026-12-23T12:00:00.000Z",
+    ],
+    [
+      "event-workshop-film",
+      "Make a Short Film in a Day",
+      "WORKSHOP",
+      "A hands-on activity workshop for first-time filmmakers.",
+      "2026-12-24T02:00:00.000Z",
+    ],
+  ] as const;
+  for (const [id, title, category, description, starts] of experiences) {
+    const start = new Date(starts),
+      end = new Date(+start + 2 * 60 * 60 * 1000);
+    await prisma.event.upsert({
+      where: { id },
+      create: {
+        id,
+        eventVenueId: eventVenue.id,
+        title,
+        slug: id.replace(/^event-/, ""),
+        category,
+        description,
+        status: "PUBLISHED",
+        startsAt: start,
+        endsAt: end,
+      },
+      update: {
+        eventVenueId: eventVenue.id,
+        title,
+        category,
+        description,
+        status: "PUBLISHED",
+        startsAt: start,
+        endsAt: end,
+      },
+    });
+    await prisma.eventOccurrence.upsert({
+      where: { id: id + "-ga" },
+      create: {
+        id: id + "-ga",
+        eventId: id,
+        eventVenueId: eventVenue.id,
+        startsAt: start,
+        endsAt: end,
+        capacity: 90,
+        priceMinor: 2500n,
+        currency: "SGD",
+      },
+      update: { startsAt: start, endsAt: end, capacity: 90, priceMinor: 2500n },
+    });
+  }
+  await prisma.eventOccurrence.upsert({
+    where: { id: "event-neon-nights-ga" },
+    create: {
+      id: "event-neon-nights-ga",
+      eventId: "event-neon-nights",
+      eventVenueId: eventVenue.id,
+      startsAt: new Date("2026-12-20T13:00:00.000Z"),
+      endsAt: new Date("2026-12-20T15:00:00.000Z"),
+      capacity: 120,
+      priceMinor: 4200n,
+      currency: "SGD",
+    },
+    update: {},
+  });
+
   for (const showtimeSeed of showtimes) {
     const auditorium = auditoriums.find(
       (item) => item.id === showtimeSeed.auditoriumId,
@@ -810,12 +896,67 @@ async function main() {
     }
   }
 
+  const concessionMenus = [
+    {
+      cinemaId: "cinema-marina",
+      currency: "SGD",
+      items: [
+        { sku: "POPCORN-SMALL", name: "Classic popcorn", priceMinor: 650n },
+        { sku: "SODA-COLA", name: "Chilled cola", priceMinor: 450n },
+        { sku: "NACHOS-CHEESE", name: "Cheese nachos", priceMinor: 800n },
+        { sku: "COMBO-MOVIE", name: "Movie night combo", priceMinor: 1250n },
+      ],
+    },
+    {
+      cinemaId: "cinema-mumbai-central",
+      currency: "INR",
+      items: [
+        { sku: "POPCORN-SMALL", name: "Classic popcorn", priceMinor: 18000n },
+        { sku: "SODA-COLA", name: "Chilled cola", priceMinor: 12000n },
+        { sku: "NACHOS-CHEESE", name: "Cheese nachos", priceMinor: 22000n },
+        { sku: "COMBO-MOVIE", name: "Movie night combo", priceMinor: 32000n },
+      ],
+    },
+    {
+      cinemaId: "cinema-bengaluru-garden",
+      currency: "INR",
+      items: [
+        { sku: "POPCORN-SMALL", name: "Classic popcorn", priceMinor: 16000n },
+        { sku: "SODA-COLA", name: "Chilled cola", priceMinor: 11000n },
+        { sku: "NACHOS-CHEESE", name: "Cheese nachos", priceMinor: 20000n },
+        { sku: "COMBO-MOVIE", name: "Movie night combo", priceMinor: 29000n },
+      ],
+    },
+  ];
+  for (const menu of concessionMenus) {
+    for (const item of menu.items) {
+      await prisma.foodItem.upsert({
+        where: { cinemaId_sku: { cinemaId: menu.cinemaId, sku: item.sku } },
+        create: {
+          id: "food-" + menu.cinemaId + "-" + item.sku.toLowerCase(),
+          cinemaId: menu.cinemaId,
+          sku: item.sku,
+          name: item.name,
+          priceMinor: item.priceMinor,
+          currency: menu.currency,
+          isAvailable: true,
+        },
+        update: {
+          name: item.name,
+          priceMinor: item.priceMinor,
+          currency: menu.currency,
+          isAvailable: true,
+        },
+      });
+    }
+  }
+
   await prisma.coupon.upsert({
     where: { code: "WELCOME-DEMO" },
     create: {
       id: "coupon-welcome-demo",
       code: "WELCOME-DEMO",
-      description: "Seeded test coupon; no checkout flow is enabled.",
+      description: "Save 10% on your demo ticket and snack order.",
       discountType: "PERCENTAGE",
       percentageBasisPoints: 1000,
       startsAt: new Date("2026-01-01T00:00:00.000Z"),
@@ -824,7 +965,7 @@ async function main() {
       redeemedCount: 0,
       createdAt: seedInstant,
     },
-    update: { description: "Seeded test coupon; no checkout flow is enabled." },
+    update: { description: "Save 10% on your demo ticket and snack order." },
   });
 
   await prisma.review.upsert({

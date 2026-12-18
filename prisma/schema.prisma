@@ -55,6 +55,18 @@ enum ShowtimeStatus {
   SOLD_OUT
 }
 
+enum AdmissionType {
+  ASSIGNED_SEATING
+  GENERAL_ADMISSION
+}
+
+enum SupportStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
 enum SeatAvailabilityStatus {
   AVAILABLE
   HELD
@@ -104,6 +116,7 @@ enum CouponDiscountType {
 }
 
 enum FoodOrderStatus {
+  AWAITING_PAYMENT
   PLACED
   ACCEPTED
   PREPARING
@@ -126,6 +139,12 @@ enum NotificationChannel {
   PUSH
 }
 
+enum EmailDeliveryStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
 enum Role {
   CUSTOMER
   ADMIN
@@ -137,22 +156,22 @@ enum UserStatus {
 }
 
 model User {
-  id                  String         @id @default(cuid())
-  clerkUserId         String?        @unique
+  id                  String                @id @default(cuid())
+  clerkUserId         String?               @unique
   name                String?
-  email               String?        @unique
+  email               String?               @unique
   firstName           String?
   lastName            String?
   emailVerified       DateTime?
   image               String?
   profileImageUrl     String?
-  role                Role           @default(CUSTOMER)
-  status              UserStatus     @default(ACTIVE)
+  role                Role                  @default(CUSTOMER)
+  status              UserStatus            @default(ACTIVE)
   clerkUpdatedAt      BigInt?
   clerkEventTimestamp BigInt?
   deletedAt           DateTime?
-  createdAt           DateTime       @default(now())
-  updatedAt           DateTime       @updatedAt
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
   accounts            Account[]
   sessions            Session[]
   seatHolds           SeatHold[]
@@ -162,6 +181,12 @@ model User {
   favourites          Favourite[]
   notifications       Notification[]
   auditLogs           AuditLog[]
+  preference          UserPreference?
+  admittedTickets     Ticket[]              @relation("TicketAdmittedBy")
+  supportCases        SupportCase[]
+  supportMessages     SupportMessage[]
+  eventTicketOrders   EventTicketOrder[]
+  organizedVenues     EventVenueOrganizer[]
 
   @@index([createdAt])
   @@index([status, role])
@@ -224,45 +249,48 @@ model VerificationToken {
 }
 
 model City {
-  id          String       @id @default(cuid())
-  name        String
-  slug        String       @unique
-  region      String?
-  countryCode String       @db.Char(2)
-  timezone    String
-  isActive    Boolean      @default(true)
-  createdAt   DateTime     @default(now())
-  cinemas     Cinema[]
-  eventVenues EventVenue[]
+  id              String           @id @default(cuid())
+  name            String
+  slug            String           @unique
+  region          String?
+  countryCode     String           @db.Char(2)
+  timezone        String
+  isActive        Boolean          @default(true)
+  createdAt       DateTime         @default(now())
+  cinemas         Cinema[]
+  theatreListings TheatreListing[]
+  eventVenues     EventVenue[]
+  preferences     UserPreference[]
 
   @@index([countryCode, name])
 }
 
 model Movie {
-  id                 String          @id @default(cuid())
-  tmdbId             Int?            @unique
+  id                 String             @id @default(cuid())
+  tmdbId             Int?               @unique
   title              String
   originalTitle      String?
-  slug               String          @unique
-  synopsis           String?         @db.Text
+  slug               String             @unique
+  synopsis           String?            @db.Text
   runtimeMinutes     Int?
-  releaseDate        DateTime?       @db.Date
+  releaseDate        DateTime?          @db.Date
   certificate        String?
   posterPath         String?
   backdropPath       String?
   originalLanguageId String?
-  metadataSource     String          @default("seed")
+  metadataSource     String             @default("seed")
   metadataUpdatedAt  DateTime?
   tmdbVoteAverage    Float?
   tmdbVoteCount      Int?
-  createdAt          DateTime        @default(now())
-  updatedAt          DateTime        @updatedAt
-  originalLanguage   Language?       @relation("OriginalLanguage", fields: [originalLanguageId], references: [id], onDelete: SetNull)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  originalLanguage   Language?          @relation("OriginalLanguage", fields: [originalLanguageId], references: [id], onDelete: SetNull)
   genres             MovieGenre[]
   languages          MovieLanguage[]
   cast               MovieCast[]
   crew               MovieCrew[]
   showtimes          Showtime[]
+  externalShowtimes  ExternalShowtime[]
   reviews            Review[]
   favourites         Favourite[]
 
@@ -271,10 +299,36 @@ model Movie {
 }
 
 model Genre {
-  id     String       @id @default(cuid())
-  name   String       @unique
-  slug   String       @unique
-  movies MovieGenre[]
+  id          String                @id @default(cuid())
+  name        String                @unique
+  slug        String                @unique
+  movies      MovieGenre[]
+  preferences UserPreferenceGenre[]
+}
+
+model UserPreference {
+  id               String                @id @default(cuid())
+  userId           String                @unique
+  preferredCityId  String?
+  preferredFormats AuditoriumFormat[]    @default([])
+  emailUpdates     Boolean               @default(true)
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+  user             User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  preferredCity    City?                 @relation(fields: [preferredCityId], references: [id], onDelete: SetNull)
+  genres           UserPreferenceGenre[]
+
+  @@index([preferredCityId])
+}
+
+model UserPreferenceGenre {
+  preferenceId String
+  genreId      String
+  preference   UserPreference @relation(fields: [preferenceId], references: [id], onDelete: Cascade)
+  genre        Genre          @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([preferenceId, genreId])
+  @@index([genreId])
 }
 
 model MovieGenre {
@@ -377,6 +431,46 @@ model Cinema {
   @@index([cityId, isActive, name])
 }
 
+// Read-only cinema/showtime rows imported from dated external datasets.
+// They intentionally do not carry auditorium layouts, prices, or seat inventory.
+model TheatreListing {
+  id          String             @id @default(cuid())
+  cityId      String
+  name        String
+  slug        String
+  sourceUrl   String
+  datasetDate DateTime           @db.Date
+  coverage    String
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  city        City               @relation(fields: [cityId], references: [id], onDelete: Cascade)
+  showtimes   ExternalShowtime[]
+
+  @@unique([cityId, slug])
+  @@index([cityId, name])
+}
+
+model ExternalShowtime {
+  id          String         @id @default(cuid())
+  sourceKey   String         @unique
+  theatreId   String
+  movieId     String?
+  movieTitle  String
+  startsAt    DateTime
+  showDate    DateTime       @db.Date
+  language    String?
+  format      String?
+  sourceUrl   String
+  datasetDate DateTime       @db.Date
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  theatre     TheatreListing @relation(fields: [theatreId], references: [id], onDelete: Cascade)
+  movie       Movie?         @relation(fields: [movieId], references: [id], onDelete: SetNull)
+
+  @@index([theatreId, showDate, startsAt])
+  @@index([movieId, startsAt])
+}
+
 model CinemaFacility {
   id          String             @id @default(cuid())
   cinemaId    String
@@ -389,20 +483,33 @@ model CinemaFacility {
 }
 
 model EventVenue {
-  id           String       @id @default(cuid())
+  id           String                @id @default(cuid())
   cityId       String
   name         String
-  slug         String       @unique
+  slug         String                @unique
   address      String
   timezone     String
-  latitude     Decimal?     @db.Decimal(9, 6)
-  longitude    Decimal?     @db.Decimal(9, 6)
-  isAccessible Boolean      @default(false)
-  city         City         @relation(fields: [cityId], references: [id], onDelete: Restrict)
+  latitude     Decimal?              @db.Decimal(9, 6)
+  longitude    Decimal?              @db.Decimal(9, 6)
+  isAccessible Boolean               @default(false)
+  city         City                  @relation(fields: [cityId], references: [id], onDelete: Restrict)
   auditoriums  Auditorium[]
+  occurrences  EventOccurrence[]
   events       Event[]
+  organizers   EventVenueOrganizer[]
 
   @@index([cityId, name])
+}
+
+model EventVenueOrganizer {
+  eventVenueId String
+  userId       String
+  createdAt    DateTime   @default(now())
+  eventVenue   EventVenue @relation(fields: [eventVenueId], references: [id], onDelete: Cascade)
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([eventVenueId, userId])
+  @@index([userId])
 }
 
 model Auditorium {
@@ -439,6 +546,7 @@ model AuditoriumLayout {
 }
 
 model LayoutVersion {
+  blueprint                   Json?
   id                          String             @id @default(cuid())
   layoutId                    String
   auditoriumId                String
@@ -555,8 +663,8 @@ model Seat {
 }
 
 model Showtime {
-  id                String           @id @default(cuid())
-  referenceCode     String           @unique
+  id                String                     @id @default(cuid())
+  referenceCode     String                     @unique
   movieId           String?
   eventId           String?
   auditoriumId      String
@@ -566,19 +674,21 @@ model Showtime {
   endsAt            DateTime
   format            AuditoriumFormat
   customFormatLabel String?
-  status            ShowtimeStatus   @default(SCHEDULED)
-  currency          String           @db.Char(3)
+  status            ShowtimeStatus             @default(SCHEDULED)
+  admissionType     AdmissionType              @default(ASSIGNED_SEATING)
+  currency          String                     @db.Char(3)
   basePriceMinor    BigInt
-  createdAt         DateTime         @default(now())
-  movie             Movie?           @relation(fields: [movieId], references: [id], onDelete: Restrict)
-  event             Event?           @relation(fields: [eventId], references: [id], onDelete: Restrict)
-  auditorium        Auditorium       @relation(fields: [auditoriumId], references: [id], onDelete: Restrict)
-  layoutVersion     LayoutVersion    @relation(fields: [layoutVersionId, auditoriumId], references: [id, auditoriumId], onDelete: Restrict)
-  language          Language?        @relation(fields: [languageId], references: [id], onDelete: SetNull)
+  createdAt         DateTime                   @default(now())
+  movie             Movie?                     @relation(fields: [movieId], references: [id], onDelete: Restrict)
+  event             Event?                     @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  auditorium        Auditorium                 @relation(fields: [auditoriumId], references: [id], onDelete: Restrict)
+  layoutVersion     LayoutVersion              @relation(fields: [layoutVersionId, auditoriumId], references: [id, auditoriumId], onDelete: Restrict)
+  language          Language?                  @relation(fields: [languageId], references: [id], onDelete: SetNull)
   seats             ShowtimeSeat[]
   bookings          Booking[]
   seatHolds         SeatHold[]
   foodOrders        FoodOrder[]
+  generalAdmission  GeneralAdmissionInventory?
 
   @@unique([id, layoutVersionId])
   @@index([startsAt, status])
@@ -586,6 +696,16 @@ model Showtime {
   @@index([eventId, startsAt, status])
   @@index([auditoriumId, startsAt])
   @@index([languageId, startsAt])
+}
+
+model GeneralAdmissionInventory {
+  showtimeId String   @id
+  capacity   Int
+  soldCount  Int      @default(0)
+  priceMinor BigInt
+  showtime   Showtime @relation(fields: [showtimeId], references: [id], onDelete: Cascade)
+
+  @@index([capacity, soldCount])
 }
 
 model ShowtimeSeat {
@@ -601,7 +721,7 @@ model ShowtimeSeat {
   showtime        Showtime               @relation(fields: [showtimeId, layoutVersionId], references: [id, layoutVersionId], onDelete: Cascade)
   seat            Seat                   @relation(fields: [seatId, layoutVersionId, auditoriumId], references: [id, layoutVersionId, auditoriumId], onDelete: Restrict)
   hold            SeatHold?              @relation(fields: [holdId, showtimeId], references: [id, showtimeId], onDelete: Restrict)
-  bookingItem     BookingItem?
+  bookingItems    BookingItem[]
 
   @@id([showtimeId, seatId])
   @@index([showtimeId, status])
@@ -643,10 +763,14 @@ model Booking {
   subtotalMinor    BigInt
   discountMinor    BigInt        @default(0)
   totalMinor       BigInt
+  serviceFeeMinor  BigInt        @default(0)
+  taxMinor         BigInt        @default(0)
   currency         String        @db.Char(3)
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
   confirmedAt      DateTime?
+  cancelledAt      DateTime?
+  paymentExpiresAt DateTime?
   user             User          @relation(fields: [userId], references: [id], onDelete: Restrict)
   showtime         Showtime      @relation(fields: [showtimeId], references: [id], onDelete: Restrict)
   seatHold         SeatHold?     @relation(fields: [seatHoldId], references: [id], onDelete: SetNull)
@@ -658,6 +782,7 @@ model Booking {
   @@unique([id, showtimeId])
   @@index([userId, createdAt])
   @@index([showtimeId, status, createdAt])
+  @@index([status, paymentExpiresAt])
   @@index([couponId])
 }
 
@@ -671,11 +796,12 @@ model BookingItem {
   unitPriceMinor       BigInt
   currency             String       @db.Char(3)
   createdAt            DateTime     @default(now())
+  isActive             Boolean      @default(true)
   booking              Booking      @relation(fields: [bookingId, showtimeId], references: [id, showtimeId], onDelete: Cascade)
   showtimeSeat         ShowtimeSeat @relation(fields: [showtimeId, seatId], references: [showtimeId, seatId], onDelete: Restrict)
   ticket               Ticket?
 
-  @@unique([showtimeId, seatId])
+  @@index([showtimeId, seatId, isActive])
   @@index([bookingId])
 }
 
@@ -700,6 +826,16 @@ model Payment {
   @@index([provider, createdAt])
 }
 
+model PaymentWebhookEvent {
+  id          String    @id @db.VarChar(128)
+  eventType   String
+  processedAt DateTime?
+  receivedAt  DateTime  @default(now())
+
+  @@index([processedAt, receivedAt])
+  @@index([eventType, receivedAt])
+}
+
 model Refund {
   id               String       @id @default(cuid())
   paymentId        String
@@ -719,15 +855,20 @@ model Refund {
 }
 
 model Ticket {
-  id            String      @id @default(cuid())
-  bookingItemId String      @unique
-  ticketCode    String      @unique
-  qrTokenHash   String      @unique
-  issuedAt      DateTime    @default(now())
-  revokedAt     DateTime?
-  bookingItem   BookingItem @relation(fields: [bookingItemId], references: [id], onDelete: Cascade)
+  id               String      @id @default(cuid())
+  bookingItemId    String      @unique
+  ticketCode       String      @unique
+  qrTokenHash      String      @unique
+  issuedAt         DateTime    @default(now())
+  revokedAt        DateTime?
+  admittedAt       DateTime?
+  admittedByUserId String?
+  bookingItem      BookingItem @relation(fields: [bookingItemId], references: [id], onDelete: Cascade)
+  admittedBy       User?       @relation("TicketAdmittedBy", fields: [admittedByUserId], references: [id], onDelete: SetNull)
 
   @@index([issuedAt])
+  @@index([admittedAt])
+  @@index([admittedByUserId, admittedAt])
 }
 
 model FoodItem {
@@ -837,40 +978,130 @@ model Favourite {
 }
 
 model Event {
-  id           String      @id @default(cuid())
+  id           String            @id @default(cuid())
   eventVenueId String
   title        String
-  slug         String      @unique
-  description  String?     @db.Text
+  slug         String            @unique
+  description  String?           @db.Text
   category     String
-  status       EventStatus @default(DRAFT)
+  status       EventStatus       @default(DRAFT)
   startsAt     DateTime?
   endsAt       DateTime?
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
-  eventVenue   EventVenue  @relation(fields: [eventVenueId], references: [id], onDelete: Restrict)
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  eventVenue   EventVenue        @relation(fields: [eventVenueId], references: [id], onDelete: Restrict)
   showtimes    Showtime[]
   favourites   Favourite[]
+  occurrences  EventOccurrence[]
 
   @@index([eventVenueId, status, startsAt])
   @@index([category, status])
 }
 
+model EventOccurrence {
+  id           String             @id @default(cuid())
+  eventId      String
+  eventVenueId String
+  startsAt     DateTime
+  endsAt       DateTime
+  capacity     Int
+  soldCount    Int                @default(0)
+  priceMinor   BigInt
+  currency     String             @db.Char(3)
+  event        Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  venue        EventVenue         @relation(fields: [eventVenueId], references: [id], onDelete: Restrict)
+  orders       EventTicketOrder[]
+
+  @@index([eventId, startsAt])
+  @@index([eventVenueId, startsAt])
+}
+
+model EventTicketOrder {
+  id           String                 @id @default(cuid())
+  reference    String                 @unique
+  userId       String
+  occurrenceId String
+  quantity     Int
+  totalMinor   BigInt
+  currency     String                 @db.Char(3)
+  status       String                 @default("DEMO_CONFIRMED")
+  createdAt    DateTime               @default(now())
+  user         User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  occurrence   EventOccurrence        @relation(fields: [occurrenceId], references: [id], onDelete: Restrict)
+  tickets      EventAdmissionTicket[]
+
+  @@index([userId, createdAt])
+}
+
+model EventAdmissionTicket {
+  id         String           @id @default(cuid())
+  orderId    String
+  ticketCode String           @unique
+  createdAt  DateTime         @default(now())
+  order      EventTicketOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+}
+
 model Notification {
-  id        String              @id @default(cuid())
-  userId    String
-  channel   NotificationChannel @default(IN_APP)
-  kind      String
-  title     String
-  body      String              @db.Text
-  payload   Json?
-  readAt    DateTime?
-  sentAt    DateTime?
-  createdAt DateTime            @default(now())
-  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                String               @id @default(cuid())
+  userId            String
+  channel           NotificationChannel  @default(IN_APP)
+  kind              String
+  title             String
+  body              String               @db.Text
+  payload           Json?
+  readAt            DateTime?
+  sentAt            DateTime?
+  dedupeKey         String?              @unique
+  emailStatus       EmailDeliveryStatus?
+  deliveryAttempts  Int                  @default(0)
+  lastDeliveryError String?              @db.VarChar(256)
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @default(now()) @updatedAt
+  user              User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, readAt, createdAt])
   @@index([channel, sentAt])
+}
+
+model SupportCase {
+  id        String           @id @default(cuid())
+  userId    String
+  subject   String           @db.VarChar(160)
+  status    SupportStatus    @default(OPEN)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  SupportMessage[]
+
+  @@index([userId, updatedAt])
+  @@index([status, updatedAt])
+}
+
+model SupportMessage {
+  id        String      @id @default(cuid())
+  caseId    String
+  authorId  String?
+  body      String      @db.Text
+  createdAt DateTime    @default(now())
+  case      SupportCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  author    User?       @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([caseId, createdAt])
+}
+
+model GiftVoucher {
+  id             String    @id @default(cuid())
+  codeHash       String    @unique
+  lastFour       String    @db.Char(4)
+  initialMinor   BigInt
+  remainingMinor BigInt
+  currency       String    @db.Char(3)
+  expiresAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([expiresAt])
 }
 
 model AuditLog {

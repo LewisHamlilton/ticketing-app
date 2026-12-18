@@ -42,6 +42,31 @@ export async function requireAdmin(returnTo = "/admin"): Promise<User> {
   return user;
 }
 
+export async function requireVenueLayoutManager(
+  auditoriumId: string,
+): Promise<User> {
+  const user = await requireAuth(
+    `/organizer/studio?hall=${encodeURIComponent(auditoriumId)}`,
+  );
+  if (user.role === "ADMIN") return user;
+  const auditorium = await prisma.auditorium.findUnique({
+    where: { id: auditoriumId },
+    select: { eventVenueId: true },
+  });
+  if (!auditorium?.eventVenueId) notFound();
+  const membership = await prisma.eventVenueOrganizer.findUnique({
+    where: {
+      eventVenueId_userId: {
+        eventVenueId: auditorium.eventVenueId,
+        userId: user.id,
+      },
+    },
+    select: { userId: true },
+  });
+  if (!membership) notFound();
+  return user;
+}
+
 export async function requireBookingOwner(bookingId: string): Promise<User> {
   const user = await requireAuth(`/bookings/${encodeURIComponent(bookingId)}`);
   const booking = await prisma.booking.findUnique({

@@ -68,6 +68,46 @@ async function syncTmdbListing(query: string, region: string) {
   }
 }
 
+export async function getLiveTmdbHomepageLists(region: string) {
+  if (!isTmdbConfigured()) return null;
+  try {
+    const [nowPlaying, upcoming, popular, genres, languages] =
+      await Promise.all([
+        getTmdbMovieList("now_playing", region),
+        getTmdbMovieList("upcoming", region),
+        getTmdbMovieList("popular", region),
+        getTmdbGenres(),
+        getTmdbLanguages(),
+      ]);
+    const unique = new Map(
+      [...(nowPlaying ?? []), ...(upcoming ?? []), ...(popular ?? [])].map(
+        (movie) => [movie.id, movie],
+      ),
+    );
+    if (unique.size && genres && languages) {
+      await syncTmdbSummaries([...unique.values()], genres, languages);
+    }
+    return {
+      region,
+      nowPlayingIds: (nowPlaying ?? []).map((movie) => movie.id),
+      upcomingIds: (upcoming ?? []).map((movie) => movie.id),
+      popularIds: (popular ?? []).map((movie) => movie.id),
+      unavailable: false,
+    };
+  } catch (error) {
+    if (error instanceof TmdbRequestError) {
+      return {
+        region,
+        nowPlayingIds: [] as number[],
+        upcomingIds: [] as number[],
+        popularIds: [] as number[],
+        unavailable: true,
+      };
+    }
+    throw error;
+  }
+}
+
 export async function getMovieCatalogData(filters: MovieCatalogFilters = {}) {
   const city = filters.city
     ? await prisma.city.findUnique({ where: { slug: filters.city } })
@@ -77,6 +117,10 @@ export async function getMovieCatalogData(filters: MovieCatalogFilters = {}) {
     city?.countryCode ?? "SG",
   );
   const now = new Date();
+  const importedShowtimeScope: Prisma.ExternalShowtimeWhereInput = {
+    startsAt: { gte: now },
+    ...(city ? { theatre: { cityId: city.id } } : {}),
+  };
   const query = filters.query?.trim().slice(0, 100);
   const genre = filters.genre?.trim();
   const language = filters.language?.trim();
@@ -124,30 +168,87 @@ export async function getMovieCatalogData(filters: MovieCatalogFilters = {}) {
             some: { language: { code: language }, status: "SCHEDULED" },
           },
         },
+        ...(language
+          ? [
+              {
+                externalShowtimes: {
+                  some: {
+                    ...importedShowtimeScope,
+                    language: {
+                      equals:
+                        (
+                          {
+                            en: "English",
+                            hi: "Hindi",
+                            kn: "Kannada",
+                            ta: "Tamil",
+                            te: "Telugu",
+                            ml: "Malayalam",
+                            mr: "Marathi",
+                            gu: "Gujarati",
+                            zh: "Mandarin",
+                          } as Record<string, string>
+                        )[language] ?? language,
+                      mode: "insensitive" as const,
+                    },
+                  },
+                },
+              },
+            ]
+          : []),
       ],
     });
   }
   if (format) {
     and.push({
-      showtimes: {
-        some: {
-          format,
-          status: "SCHEDULED",
-          startsAt: { gte: now },
-          ...(city ? { auditorium: { cinema: { cityId: city.id } } } : {}),
+      OR: [
+        {
+          showtimes: {
+            some: {
+              format,
+              status: "SCHEDULED",
+              startsAt: { gte: now },
+              ...(city ? { auditorium: { cinema: { cityId: city.id } } } : {}),
+            },
+          },
         },
-      },
+        {
+          externalShowtimes: {
+            some: {
+              ...importedShowtimeScope,
+              format: {
+                contains:
+                  format === "IMAX_3D"
+                    ? "IMAX 3D"
+                    : format === "IMAX_LASER"
+                      ? "IMAX Laser"
+                      : format === "THREE_D"
+                        ? "3D"
+                        : format === "TWO_D"
+                          ? "2D"
+                          : format.replaceAll("_", " "),
+                mode: "insensitive",
+              },
+            },
+          },
+        },
+      ],
     });
   }
   if (status === "now") {
     and.push({
-      showtimes: {
-        some: {
-          status: "SCHEDULED",
-          startsAt: { gte: now },
-          ...(city ? { auditorium: { cinema: { cityId: city.id } } } : {}),
+      OR: [
+        {
+          showtimes: {
+            some: {
+              status: "SCHEDULED",
+              startsAt: { gte: now },
+              ...(city ? { auditorium: { cinema: { cityId: city.id } } } : {}),
+            },
+          },
         },
-      },
+        { externalShowtimes: { some: importedShowtimeScope } },
+      ],
     });
   } else if (status === "coming") {
     and.push({ releaseDate: { gt: now } });
@@ -167,6 +268,7 @@ export async function getMovieCatalogData(filters: MovieCatalogFilters = {}) {
         },
         { releaseDate: { gt: now } },
         ...(tmdb.movieIds.length ? [{ tmdbId: { in: tmdb.movieIds } }] : []),
+        { externalShowtimes: { some: importedShowtimeScope } },
       ],
     });
   }
@@ -191,6 +293,12 @@ export async function getMovieCatalogData(filters: MovieCatalogFilters = {}) {
             language: true,
             auditorium: { include: { cinema: { include: { city: true } } } },
           },
+        },
+        externalShowtimes: {
+          where: importedShowtimeScope,
+          orderBy: { startsAt: "asc" },
+          take: 5,
+          include: { theatre: { include: { city: true } } },
         },
       },
       orderBy:
@@ -273,7 +381,10 @@ export async function getMovieDetailData(
     selectedDate,
     city?.timezone ?? "Asia/Singapore",
   );
-  const [fullMovie, showtimes] = movie
+  const now = new Date();
+  const notBefore = start > now ? start : now;
+  const showDate = new Date(`${selectedDate}T00:00:00.000Z`);
+  const [fullMovie, showtimes, externalShowtimes] = movie
     ? await Promise.all([
         prisma.movie.findUnique({
           where: { id: movie.id },
@@ -304,7 +415,7 @@ export async function getMovieDetailData(
           where: {
             movieId: movie.id,
             status: "SCHEDULED",
-            startsAt: { gte: start, lt: end },
+            startsAt: { gte: notBefore, lt: end },
             ...(city ? { auditorium: { cinema: { cityId: city.id } } } : {}),
           },
           orderBy: { startsAt: "asc" },
@@ -317,12 +428,23 @@ export async function getMovieDetailData(
             },
           },
         }),
+        prisma.externalShowtime.findMany({
+          where: {
+            movieId: movie.id,
+            showDate,
+            startsAt: { gte: notBefore, lt: end },
+            ...(city ? { theatre: { cityId: city.id } } : {}),
+          },
+          orderBy: { startsAt: "asc" },
+          include: { theatre: { include: { city: true } } },
+        }),
       ])
-    : [null, []];
+    : [null, [], []];
   return {
     city,
     movie: fullMovie,
     showtimes,
+    externalShowtimes,
     currentDate,
     selectedDate,
     dateOptions: getDateKeys(currentDate),

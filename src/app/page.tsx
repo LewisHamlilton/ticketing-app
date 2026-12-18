@@ -17,6 +17,7 @@ import { SectionHeading } from "@/features/discovery/components/section-heading"
 import { EmptyState } from "@/features/discovery/components/empty-state";
 import { PromoBanner } from "@/features/discovery/components/promo-banner";
 import { getDiscoveryData } from "@/features/discovery/lib/data";
+import { TmdbNotice } from "@/features/movies/components/tmdb-notice";
 
 async function HomeContent({ searchParams }: PageProps<"/">) {
   const params = await searchParams;
@@ -29,20 +30,14 @@ async function HomeContent({ searchParams }: PageProps<"/">) {
     /* Render a recoverable catalog state when local services are stopped. */
   }
   const movies = data?.movies ?? [];
-  const nowShowing = movies.filter((movie) => movie.showtimes.length > 0);
-  const comingSoon = movies.filter(
-    (movie) => movie.releaseDate && movie.releaseDate > new Date(),
+  const nowShowing = data?.nowShowing ?? [];
+  const currentlyListedIds = new Set(nowShowing.map((movie) => movie.id));
+  const datedScheduleMovies = (data?.externalScheduleMovies ?? []).filter(
+    (movie) => !currentlyListedIds.has(movie.id),
   );
-  const trending = [...movies].sort(
-    (a, b) =>
-      b.reviews.length - a.reviews.length ||
-      b.showtimes.length - a.showtimes.length,
-  );
-  const favouriteGenres = new Set(
-    movies
-      .find((movie) => movie.id === data?.favouriteMovieId)
-      ?.genres.map(({ genre }) => genre.id) ?? [],
-  );
+  const comingSoon = data?.comingSoon ?? [];
+  const trending = data?.trending ?? [];
+  const favouriteGenres = new Set(data?.favouriteGenreIds ?? []);
   const recommended = [...movies].sort((a, b) => {
     const score = (movie: typeof a) =>
       movie.genres.filter(({ genre }) => favouriteGenres.has(genre.id)).length;
@@ -97,44 +92,85 @@ async function HomeContent({ searchParams }: PageProps<"/">) {
           running, then refresh.
         </div>
       )}
-      <HeroCarousel movies={movies} />
+      <HeroCarousel city={data?.city?.slug} movies={movies.slice(0, 5)} />
       <div className="mx-auto max-w-[1440px] space-y-14 px-5 py-12 sm:space-y-20 sm:px-8 sm:py-16 lg:px-12">
+        {data?.liveCatalog && (
+          <TmdbNotice configured unavailable={data.tmdbUnavailable} />
+        )}
         <section id="now-showing" className="scroll-mt-28">
           <SectionHeading
             eyebrow="On the big screen"
             title="Now showing"
-            description="Stories worth stepping out for."
+            description={
+              data?.liveCatalog
+                ? `Live TMDB now-playing titles for ${data.usedRegionFallback ? "India" : (data.city?.name ?? "your region")}. CineView showtimes appear only when a local cinema has scheduled them.`
+                : "Current seeded catalog fallback. Local showtimes are shown only when CineView has a schedule."
+            }
             href="/movies"
           />
           {nowShowing.length ? (
             <div className="grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-5 lg:gap-x-6">
               {nowShowing.map((movie) => (
-                <MovieCard key={movie.id} movie={movie} />
+                <MovieCard
+                  key={movie.id}
+                  movie={movie}
+                  city={data?.city?.slug}
+                />
               ))}
             </div>
           ) : (
-            <EmptyState title="No showtimes available yet">
-              There are no scheduled movie showtimes for this city right now.
+            <EmptyState title="No live now-playing titles available">
+              {data?.liveCatalog
+                ? `TMDB returned no current releases for ${data.city?.name ?? "this region"}${data.usedRegionFallback ? " or India" : "; try Mumbai or Bengaluru as a region fallback"}.`
+                : "There are no scheduled movie showtimes in the local demo catalog right now."}
             </EmptyState>
           )}
         </section>
+        {datedScheduleMovies.length > 0 && (
+          <section id="dated-cinema-listings" className="scroll-mt-28">
+            <SectionHeading
+              eyebrow="Imported schedule snapshot"
+              title={`Cinema listings in ${data?.city?.name ?? "your city"}`}
+              description="Future times from the supplied dated dataset, shown in the cinema's local timezone. These are source references, not a live feed or CineView seat inventory; verify with the cinema before relying on them."
+              href={`/cinemas?city=${encodeURIComponent(data?.city?.slug ?? "singapore")}`}
+            />
+            <div className="grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-5 lg:gap-x-6">
+              {datedScheduleMovies.map((movie) => (
+                <MovieCard
+                  key={movie.id}
+                  movie={movie}
+                  city={data?.city?.slug}
+                />
+              ))}
+            </div>
+          </section>
+        )}
         <section id="coming-soon" className="scroll-mt-28">
           <SectionHeading
             eyebrow="First look"
             title="Coming soon"
-            description="Keep an eye on what’s next."
+            description={
+              data?.liveCatalog
+                ? "Upcoming titles from the selected TMDB region."
+                : "Upcoming titles from the seeded catalog fallback."
+            }
             href="/movies"
           />
           {comingSoon.length ? (
             <div className="grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 lg:grid-cols-5">
               {comingSoon.map((movie) => (
-                <MovieCard key={movie.id} movie={movie} />
+                <MovieCard
+                  key={movie.id}
+                  movie={movie}
+                  city={data?.city?.slug}
+                />
               ))}
             </div>
           ) : (
-            <EmptyState title="No upcoming releases in the demo catalog">
-              New release dates will appear here when they are added to the
-              seeded movie data.
+            <EmptyState title="No upcoming titles available">
+              {data?.liveCatalog
+                ? "TMDB did not return upcoming releases for this region."
+                : "No future release dates are present in the local fallback catalog."}
             </EmptyState>
           )}
         </section>
@@ -142,13 +178,21 @@ async function HomeContent({ searchParams }: PageProps<"/">) {
           <SectionHeading
             eyebrow="The conversation"
             title="Trending movies"
-            description="Popular picks, based on seeded reviews and upcoming showtimes."
+            description={
+              data?.liveCatalog
+                ? "Popular films from the selected TMDB region."
+                : "Popular picks from local demo reviews and showtimes."
+            }
             href="/movies"
           />
           {trending.length ? (
             <div className="grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 lg:grid-cols-5">
               {trending.map((movie) => (
-                <MovieCard key={movie.id} movie={movie} />
+                <MovieCard
+                  key={movie.id}
+                  movie={movie}
+                  city={data?.city?.slug}
+                />
               ))}
             </div>
           ) : (
@@ -161,12 +205,21 @@ async function HomeContent({ searchParams }: PageProps<"/">) {
           <SectionHeading
             eyebrow="Picked for you"
             title="Recommended movies"
-            description="Ranked from the seeded demo favourite’s shared genres."
+            description={
+              data?.isPersonalized
+                ? "Ranked using your saved genres and favourite movies."
+                : "Popular picks from local ratings and upcoming showtimes. Save favourites or choose genres in preferences for personalized results."
+            }
           />
           {recommended.length ? (
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               {recommended.slice(0, 3).map((movie) => (
-                <MovieCard key={movie.id} movie={movie} variant="compact" />
+                <MovieCard
+                  key={movie.id}
+                  movie={movie}
+                  city={data?.city?.slug}
+                  variant="compact"
+                />
               ))}
             </div>
           ) : (

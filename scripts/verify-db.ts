@@ -12,6 +12,14 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString }),
 });
 
+const seededAuditoriumIds = [
+  "auditorium-marina-a",
+  "auditorium-marina-b",
+  "auditorium-mumbai-a",
+  "auditorium-bengaluru-a",
+  "auditorium-riverfront-a",
+];
+
 async function main() {
   const [
     cities,
@@ -28,11 +36,19 @@ async function main() {
     prisma.movie.count(),
     prisma.movie.count({ where: { metadataSource: "seed-demo" } }),
     prisma.cinema.count(),
-    prisma.auditorium.count(),
-    prisma.layoutVersion.count({ where: { status: "PUBLISHED" } }),
-    prisma.seat.count({ where: { isEnabled: true } }),
-    prisma.showtime.count({ where: { status: "SCHEDULED" } }),
-    prisma.showtimeSeat.count({ where: { status: "AVAILABLE" } }),
+    prisma.auditorium.count({ where: { id: { in: seededAuditoriumIds } } }),
+    prisma.layoutVersion.count({
+      where: { status: "PUBLISHED", auditoriumId: { in: seededAuditoriumIds } },
+    }),
+    prisma.seat.count({
+      where: { isEnabled: true, auditoriumId: { in: seededAuditoriumIds } },
+    }),
+    prisma.showtime.count({
+      where: { status: "SCHEDULED", referenceCode: { startsWith: "DEMO-" } },
+    }),
+    prisma.showtimeSeat.count({
+      where: { showtime: { referenceCode: { startsWith: "DEMO-" } } },
+    }),
   ]);
 
   assert.equal(cities, 3, "expected three seeded cities");

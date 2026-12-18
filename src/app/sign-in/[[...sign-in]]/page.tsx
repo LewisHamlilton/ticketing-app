@@ -1,12 +1,12 @@
-import { AuthPage } from "@/components/auth/auth-page";
-import { safeReturnTo } from "@/features/auth/lib/redirect";
+import { Suspense } from "react";
+import { AuthRoute, AuthRouteFallback } from "@/components/auth/auth-route";
 
-export default async function SignInPage({
+export default function SignInPage({
   searchParams,
 }: PageProps<"/sign-in/[[...sign-in]]">) {
-  const params = await searchParams;
-  const redirectUrl = Array.isArray(params.redirect_url)
-    ? params.redirect_url[0]
-    : params.redirect_url;
-  return <AuthPage mode="sign-in" returnTo={safeReturnTo(redirectUrl)} />;
+  return (
+    <Suspense fallback={<AuthRouteFallback mode="sign-in" />}>
+      <AuthRoute mode="sign-in" searchParams={searchParams} />
+    </Suspense>
+  );
 }

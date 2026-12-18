@@ -6,7 +6,13 @@ import { useState } from "react";
 import { ArrowDownRight, ArrowLeft, ArrowRight, Play } from "lucide-react";
 import type { DiscoveryMovie } from "@/features/discovery/lib/data";
 
-export function HeroCarousel({ movies }: { movies: DiscoveryMovie[] }) {
+export function HeroCarousel({
+  movies,
+  city,
+}: {
+  movies: DiscoveryMovie[];
+  city?: string;
+}) {
   const [index, setIndex] = useState(0);
   if (!movies.length) return null;
   const movie = movies[index % movies.length];
@@ -31,7 +37,11 @@ export function HeroCarousel({ movies }: { movies: DiscoveryMovie[] }) {
         <div className="relative z-10 flex min-h-[470px] max-w-2xl flex-col justify-end p-6 pb-16 sm:min-h-[520px] sm:p-10 sm:pb-20 lg:min-h-[610px] lg:p-14 lg:pb-24">
           <span className="mb-5 inline-flex w-fit items-center gap-2 rounded-full border border-[#ff7379]/35 bg-[#db333c]/15 px-3 py-1.5 text-[10px] font-semibold tracking-[.16em] text-[#ff9a9e] uppercase">
             <span className="size-1.5 rounded-full bg-[#fb535a] shadow-[0_0_12px_#fb535a]" />
-            Featured in {movie.showtimes[0] ? "your city" : "CineView"}
+            {movie.showtimes[0]
+              ? "Featured in your city"
+              : movie.metadataSource === "tmdb"
+                ? "TMDB now-playing title"
+                : "CineView demo catalog"}
           </span>
           <p className="mb-3 text-xs font-medium tracking-[.18em] text-white/60 uppercase">
             {movie.genres.map(({ genre }) => genre.name).join(" · ")}
@@ -44,7 +54,7 @@ export function HeroCarousel({ movies }: { movies: DiscoveryMovie[] }) {
           </p>
           <div className="mt-7 flex flex-wrap items-center gap-3">
             <Link
-              href={`/movies/${movie.slug}`}
+              href={`/movies/${movie.slug}${city ? `?city=${encodeURIComponent(city)}` : ""}`}
               className="inline-flex h-11 items-center gap-2 rounded-full bg-[#ed3b43] px-5 text-sm font-semibold text-white shadow-[0_10px_28px_rgba(237,59,67,.25)] transition hover:bg-[#ff5158] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
               <Play aria-hidden="true" className="size-4 fill-current" />

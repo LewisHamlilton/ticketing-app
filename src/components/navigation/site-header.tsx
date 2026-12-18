@@ -11,8 +11,11 @@ const navItems = [
   ["Movies", "/movies"],
   ["Cinemas", "/cinemas"],
   ["Events", "/events"],
+  ["Concerts", "/concerts"],
+  ["Comedy", "/comedy"],
   ["Sports", "/sports"],
   ["Plays", "/plays"],
+  ["Workshops", "/workshops"],
   ["Offers", "/offers"],
 ] as const;
 
@@ -80,18 +83,18 @@ export function SiteHeader({
             </select>
           </label>
           <form
-            action="/movies"
+            action="/search"
             role="search"
             className="hidden items-center rounded-full border border-white/10 bg-white/[.035] px-3 py-2 sm:flex"
           >
             <Search aria-hidden="true" className="mr-2 size-4 text-white/45" />
             <label htmlFor="global-search" className="sr-only">
-              Search movies and events
+              Search movies, cinemas and events
             </label>
             <input
               id="global-search"
               name="q"
-              placeholder="Search movies, events…"
+              placeholder="Search movies, cinemas, events…"
               className="w-24 bg-transparent text-xs text-white outline-none placeholder:text-white/35 md:w-36 lg:w-44"
             />
             <input type="hidden" name="city" value={selectedCity ?? ""} />
@@ -117,18 +120,18 @@ export function SiteHeader({
           </select>
         </label>
         <form
-          action="/movies"
+          action="/search"
           role="search"
           className="flex min-w-0 flex-1 items-center gap-2"
         >
           <Search aria-hidden="true" className="size-4 text-white/45" />
           <label htmlFor="mobile-search" className="sr-only">
-            Search movies and events
+            Search movies, cinemas and events
           </label>
           <input
             id="mobile-search"
             name="q"
-            placeholder="Search movies and events"
+            placeholder="Search movies, cinemas and events"
             className="w-full bg-transparent text-sm text-white outline-none placeholder:text-white/40"
           />
           <input type="hidden" name="city" value={selectedCity ?? ""} />

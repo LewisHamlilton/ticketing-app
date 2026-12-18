@@ -1,9 +1,11 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { UserProfile } from "@clerk/nextjs";
 import { requireAuth } from "@/server/auth/authorization";
 import { clerkAppearance } from "@/components/auth/clerk-appearance";
 
-export default async function ProfilePage() {
+async function ProfileContent() {
+  await connection();
   await requireAuth("/profile");
   return (
     <main className="min-h-screen bg-[#100f10] px-5 py-12 text-white">
@@ -27,5 +29,22 @@ export default async function ProfilePage() {
         </Suspense>
       </div>
     </main>
+  );
+}
+
+export default function ProfilePage() {
+  return (
+    <Suspense
+      fallback={
+        <main
+          className="min-h-screen px-5 py-12 text-sm text-white/55"
+          role="status"
+        >
+          Loading account settings…
+        </main>
+      }
+    >
+      <ProfileContent />
+    </Suspense>
   );
 }

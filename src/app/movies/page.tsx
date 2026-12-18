@@ -27,7 +27,7 @@ async function MoviesContent({ searchParams }: PageProps<"/movies">) {
   }
   const now = new Date();
   const nowShowing = (data?.movies ?? []).filter(
-    (movie) => movie.showtimes.length > 0,
+    (movie) => movie.showtimes.length > 0 || movie.externalShowtimes.length > 0,
   );
   const comingSoon = (data?.movies ?? []).filter(
     (movie) => movie.releaseDate && movie.releaseDate > now,
@@ -52,8 +52,8 @@ async function MoviesContent({ searchParams }: PageProps<"/movies">) {
           Explore movies
         </h1>
         <p className="mt-3 max-w-xl text-sm leading-6 text-white/50">
-          Discover films, then check locally scheduled CineView showtimes in{" "}
-          {data?.city?.name ?? "your city"}.
+          Discover films and check locally scheduled or imported dated cinema
+          listings in {data?.city?.name ?? "your city"}.
         </p>
         {data && (
           <MovieFilters

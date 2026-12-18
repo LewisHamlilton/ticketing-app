@@ -1,11 +1,14 @@
 import Image from "next/image";
 import Link from "next/link";
+import { Suspense } from "react";
+import { connection } from "next/server";
 import { SiteHeader } from "@/components/navigation/site-header";
 import { SiteFooter } from "@/features/discovery/components/site-footer";
 import { requireAuth } from "@/server/auth/authorization";
 import { prisma } from "@/server/db/client";
 
-export default async function FavouritesPage() {
+async function FavouritesContent() {
+  await connection();
   const user = await requireAuth("/favourites");
   const [favourites, cities] = await Promise.all([
     prisma.favourite.findMany({
@@ -67,5 +70,22 @@ export default async function FavouritesPage() {
       </div>
       <SiteFooter />
     </main>
+  );
+}
+
+export default function FavouritesPage() {
+  return (
+    <Suspense
+      fallback={
+        <main
+          className="min-h-screen px-5 py-16 text-sm text-white/55"
+          role="status"
+        >
+          Loading favourites…
+        </main>
+      }
+    >
+      <FavouritesContent />
+    </Suspense>
   );
 }

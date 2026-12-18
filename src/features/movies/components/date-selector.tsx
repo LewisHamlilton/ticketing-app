@@ -6,11 +6,13 @@ export function DateSelector({
   dates,
   selectedDate,
   city,
+  movie,
 }: {
   basePath: string;
   dates: string[];
   selectedDate: string;
   city?: string;
+  movie?: string;
 }) {
   return (
     <nav
@@ -20,6 +22,7 @@ export function DateSelector({
       {dates.map((date) => {
         const params = new URLSearchParams({ date });
         if (city) params.set("city", city);
+        if (movie) params.set("movie", movie);
         const selected = date === selectedDate;
         return (
           <Link

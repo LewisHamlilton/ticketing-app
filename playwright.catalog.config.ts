@@ -6,7 +6,7 @@ loadEnv({ path: ".env", override: false });
 
 export default defineConfig({
   testDir: "./tests/e2e",
-  testMatch: /catalog\.spec\.ts/,
+  testMatch: /(catalog|auditorium|platform)\.spec\.ts/,
   reporter: "list",
   use: {
     baseURL: "http://127.0.0.1:3000",

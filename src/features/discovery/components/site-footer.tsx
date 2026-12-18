@@ -30,6 +30,12 @@ export function SiteFooter() {
             <Link href="/events" className="hover:text-white">
               Events
             </Link>
+            <Link href="/concerts" className="hover:text-white">
+              Concerts
+            </Link>
+            <Link href="/comedy" className="hover:text-white">
+              Comedy
+            </Link>
             <Link href="/cinemas" className="hover:text-white">
               Cinemas
             </Link>
@@ -39,6 +45,9 @@ export function SiteFooter() {
             <Link href="/plays" className="hover:text-white">
               Plays
             </Link>
+            <Link href="/workshops" className="hover:text-white">
+              Workshops
+            </Link>
           </div>
         </div>
         <div>
@@ -46,6 +55,18 @@ export function SiteFooter() {
           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-white/45">
             <Link href="/offers" className="hover:text-white">
               Offers
+            </Link>
+            <Link href="/gift-vouchers" className="hover:text-white">
+              Gift vouchers
+            </Link>
+            <Link href="/notifications" className="hover:text-white">
+              Notifications
+            </Link>
+            <Link href="/organizer/studio" className="hover:text-white">
+              Organizer studio
+            </Link>
+            <Link href="/support" className="hover:text-white">
+              Customer support
             </Link>
             <Link href="/about" className="hover:text-white">
               About &amp; credits

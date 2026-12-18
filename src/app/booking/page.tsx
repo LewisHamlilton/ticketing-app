@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { SiteHeader } from "@/components/navigation/site-header";
 import { SiteFooter } from "@/features/discovery/components/site-footer";
 import { displayFormat } from "@/features/movies/lib/formats";
+import { SeatBookingExperience } from "@/features/booking/components/seat-booking-experience";
 import { prisma } from "@/server/db/client";
+import { getSeatMapData } from "@/server/services/seat-map";
 
 function money(amount: bigint, currency: string) {
   return new Intl.NumberFormat("en", {
@@ -15,16 +18,22 @@ function money(amount: bigint, currency: string) {
 
 async function BookingPreviewContent({ searchParams }: PageProps<"/booking">) {
   const params = await searchParams;
+  await connection();
   const showtimeId =
     typeof params.showtimeId === "string" ? params.showtimeId : "";
-  const [showtime, cities] = await Promise.all([
+  const [showtime, cities, seatMapData] = await Promise.all([
     showtimeId
       ? prisma.showtime.findFirst({
           where: { id: showtimeId, status: "SCHEDULED" },
           include: {
             movie: true,
             language: true,
-            auditorium: { include: { cinema: { include: { city: true } } } },
+            auditorium: {
+              include: {
+                cinema: { include: { city: true } },
+                eventVenue: { include: { city: true } },
+              },
+            },
           },
         })
       : null,
@@ -33,12 +42,16 @@ async function BookingPreviewContent({ searchParams }: PageProps<"/booking">) {
       orderBy: { name: "asc" },
       select: { id: true, name: true, slug: true },
     }),
+    showtimeId ? getSeatMapData(showtimeId) : null,
   ]);
   return (
     <main className="min-h-screen bg-[#100f10] text-white">
       <SiteHeader
         cities={cities}
-        selectedCity={showtime?.auditorium.cinema?.city.slug}
+        selectedCity={
+          showtime?.auditorium.cinema?.city.slug ??
+          showtime?.auditorium.eventVenue?.city.slug
+        }
       />
       <div className="mx-auto min-h-[65vh] max-w-3xl px-5 py-16 sm:px-8">
         <Link
@@ -57,10 +70,13 @@ async function BookingPreviewContent({ searchParams }: PageProps<"/booking">) {
             </h1>
             <div className="mt-7 rounded-2xl border border-white/[.08] bg-[#171516] p-5">
               <p className="text-lg font-medium">
-                {showtime.auditorium.cinema?.name}
+                {showtime.auditorium.cinema?.name ??
+                  showtime.auditorium.eventVenue?.name ??
+                  "Event venue"}
               </p>
               <p className="mt-1 text-sm text-white/50">
-                {showtime.auditorium.cinema?.address}
+                {showtime.auditorium.cinema?.address ??
+                  showtime.auditorium.eventVenue?.address}
               </p>
               <dl className="mt-6 grid gap-4 border-t border-white/[.08] pt-5 sm:grid-cols-2">
                 <div>
@@ -69,7 +85,9 @@ async function BookingPreviewContent({ searchParams }: PageProps<"/booking">) {
                     {new Intl.DateTimeFormat("en", {
                       dateStyle: "full",
                       timeStyle: "short",
-                      timeZone: showtime.auditorium.cinema?.timezone,
+                      timeZone:
+                        showtime.auditorium.cinema?.timezone ??
+                        showtime.auditorium.eventVenue?.timezone,
                     }).format(showtime.startsAt)}
                   </dd>
                 </div>
@@ -98,11 +116,21 @@ async function BookingPreviewContent({ searchParams }: PageProps<"/booking">) {
                 </div>
               </dl>
             </div>
+            {seatMapData ? (
+              <SeatBookingExperience data={seatMapData} />
+            ) : (
+              <p
+                role="alert"
+                className="mt-5 rounded-xl border border-amber-300/20 bg-amber-300/[.05] p-4 text-sm leading-6 text-amber-100/80"
+              >
+                Seat layout is temporarily unavailable. Refresh this page or
+                choose another scheduled showtime.
+              </p>
+            )}
             <p className="mt-5 rounded-xl border border-[#ed3b43]/25 bg-[#ed3b43]/[.06] p-4 text-sm leading-6 text-white/65">
-              This preview confirms that the showtime exists in CineView’s local
-              schedule. Seat selection, seat holds, checkout, and ticketing are
-              not implemented yet and will be delivered in a separately approved
-              phase.
+              Seat selection alone does not reserve seats. Continue only after
+              CineView confirms a server-owned hold. Payment must be verified
+              before a booking or ticket is confirmed.
             </p>
             <Link
               href={

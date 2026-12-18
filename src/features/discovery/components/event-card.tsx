@@ -1,6 +1,7 @@
 import { Badge } from "@/components/ui/badge";
 import { EventQuickView } from "@/features/discovery/components/event-quick-view";
 import { CalendarDays, MapPin, Music2 } from "lucide-react";
+import Link from "next/link";
 import type { DiscoveryEvent } from "@/features/discovery/lib/data";
 
 export function EventCard({ event }: { event: DiscoveryEvent }) {
@@ -24,7 +25,12 @@ export function EventCard({ event }: { event: DiscoveryEvent }) {
         </Badge>
       </div>
       <div className="p-4">
-        <h3 className="font-semibold text-white">{event.title}</h3>
+        <Link
+          href={`/events/${event.slug}`}
+          className="font-semibold text-white hover:text-[#ff8186]"
+        >
+          {event.title}
+        </Link>
         <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-white/50">
           <span className="inline-flex items-center gap-1.5">
             <CalendarDays aria-hidden="true" className="size-3.5" />

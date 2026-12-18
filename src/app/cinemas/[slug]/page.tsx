@@ -25,9 +25,11 @@ async function CinemaDetailContent({
   searchParams,
 }: PageProps<"/cinemas/[slug]">) {
   const [{ slug }, query] = await Promise.all([params, searchParams]);
+  const movie = typeof query.movie === "string" ? query.movie : undefined;
   const data = await getCinemaDetailData(
     slug,
     typeof query.date === "string" ? query.date : undefined,
+    movie,
   ).catch(() => null);
   if (!data) notFound();
   const cities = await prisma.city.findMany({
@@ -75,6 +77,7 @@ async function CinemaDetailContent({
             basePath={`/cinemas/${cinema.slug}`}
             dates={data.dateOptions}
             selectedDate={data.selectedDate}
+            movie={movie}
             city={cinema.city.slug}
           />
         </section>
@@ -111,7 +114,9 @@ async function CinemaDetailContent({
                     className="border-t border-white/[.08] pt-4"
                   >
                     <h4 className="mb-3 text-sm">
-                      {showtime.movie ? (
+                      {movie ? (
+                        showtime.movie?.title
+                      ) : showtime.movie ? (
                         <Link
                           className="hover:text-[#ff7a7e]"
                           href={`/movies/${showtime.movie.slug}`}

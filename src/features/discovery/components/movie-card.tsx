@@ -7,10 +7,12 @@ import type { DiscoveryMovie } from "@/features/discovery/lib/data";
 
 export function MovieCard({
   movie,
+  city,
   variant = "poster",
   priority = false,
 }: {
   movie: DiscoveryMovie;
+  city?: string;
   variant?: "poster" | "compact";
   priority?: boolean;
 }) {
@@ -24,7 +26,8 @@ export function MovieCard({
     localRating ??
     (movie.tmdbVoteAverage ? movie.tmdbVoteAverage.toFixed(1) : null);
   const image = movie.posterPath ?? movie.backdropPath;
-  const movieHref = `/movies/${movie.slug}`;
+  const importedShowtime = movie.externalShowtimes?.[0];
+  const movieHref = `/movies/${movie.slug}${city ? `?city=${encodeURIComponent(city)}` : ""}`;
   return (
     <article
       className={`group relative min-w-0 ${variant === "compact" ? "grid grid-cols-[86px_1fr] gap-3" : ""}`}
@@ -90,6 +93,24 @@ export function MovieCard({
           <span className="mt-2 inline-flex rounded-full border border-white/10 px-2 py-0.5 text-[9px] text-white/40">
             Demo listing
           </span>
+        )}
+        {movie.metadataSource !== "seed-demo" && !movie.showtimes.length && (
+          <span className="mt-2 inline-flex rounded-full border border-amber-200/15 px-2 py-0.5 text-[9px] text-amber-100/60">
+            {importedShowtime
+              ? "Dated source listing · not bookable here"
+              : "No CineView times yet"}
+          </span>
+        )}
+        {importedShowtime && (
+          <p className="mt-2 line-clamp-2 text-[10px] leading-4 text-white/45">
+            {new Intl.DateTimeFormat("en", {
+              hour: "numeric",
+              minute: "2-digit",
+              timeZone: importedShowtime.theatre.city.timezone,
+            }).format(importedShowtime.startsAt)}
+            {importedShowtime.format ? ` · ${importedShowtime.format}` : ""}
+            {` · ${importedShowtime.theatre.name}`}
+          </p>
         )}
         {variant === "compact" && (
           <p className="mt-3 text-xs text-white/55">

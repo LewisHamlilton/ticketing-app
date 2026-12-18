@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { Star } from "lucide-react";
 import { SiteHeader } from "@/components/navigation/site-header";
 import { SiteFooter } from "@/features/discovery/components/site-footer";
@@ -28,6 +29,7 @@ async function MovieDetailContent({
   params,
   searchParams,
 }: PageProps<"/movies/[slug]">) {
+  await connection();
   const [{ slug }, query] = await Promise.all([params, searchParams]);
   let data: Awaited<ReturnType<typeof getMovieDetailData>>;
   try {
@@ -36,7 +38,15 @@ async function MovieDetailContent({
       typeof query.city === "string" ? query.city : undefined,
       typeof query.date === "string" ? query.date : undefined,
     );
-  } catch {
+  } catch (error) {
+    if (process.env.NODE_ENV !== "production") {
+      console.error(
+        "Movie detail query failed:",
+        error instanceof Error
+          ? `${error.name}: ${error.message}`
+          : "unknown error",
+      );
+    }
     throw new Error("Movie details could not be loaded. Please try again.");
   }
   if (!data.movie) notFound();
@@ -336,7 +346,7 @@ async function MovieDetailContent({
         <aside className="self-start rounded-2xl border border-white/[.08] bg-[#171516] p-5 lg:sticky lg:top-24">
           <h2 className="text-xl font-semibold">Showtimes</h2>
           <p className="mt-1 text-xs text-white/45">
-            CineView schedules and ticket prices for{" "}
+            Local schedules and dated source listings for{" "}
             {data.city?.name ?? "your city"}.
           </p>
           <DateSelector
@@ -352,7 +362,7 @@ async function MovieDetailContent({
                 className="border-t border-white/[.08] pt-4"
               >
                 <Link
-                  href={`/cinemas/${cinema.slug}`}
+                  href={`/cinemas/${cinema.slug}?date=${encodeURIComponent(data.selectedDate)}&movie=${encodeURIComponent(slug)}`}
                   className="font-medium hover:text-[#ff7a7e]"
                 >
                   {cinema.name}
@@ -361,13 +371,50 @@ async function MovieDetailContent({
                 <ShowtimeList showtimes={showtimes} />
               </section>
             ))}
+            {data.externalShowtimes.length > 0 && (
+              <section className="border-t border-amber-100/15 pt-4">
+                <p className="mb-3 text-[10px] font-semibold tracking-[.16em] text-amber-100/65 uppercase">
+                  Imported dated listings · not live inventory
+                </p>
+                {data.externalShowtimes.map((showtime) => (
+                  <article
+                    key={showtime.id}
+                    className="mb-4 rounded-xl bg-white/[.03] p-3"
+                  >
+                    <Link
+                      href={`/cinemas/listings/${showtime.theatre.city.slug}/${showtime.theatre.slug}?date=${encodeURIComponent(data.selectedDate)}&movie=${encodeURIComponent(slug)}`}
+                      className="text-sm font-medium hover:text-[#ff7a7e]"
+                    >
+                      {showtime.theatre.name}
+                    </Link>
+                    <p className="mt-1 text-xs text-white/55">
+                      {new Intl.DateTimeFormat("en", {
+                        hour: "numeric",
+                        minute: "2-digit",
+                        timeZone: showtime.theatre.city.timezone,
+                      }).format(showtime.startsAt)}
+                      {showtime.format ? ` · ${showtime.format}` : ""}
+                      {showtime.language ? ` · ${showtime.language}` : ""}
+                    </p>
+                    <a
+                      href={showtime.sourceUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-2 inline-flex text-[11px] text-white/45 underline underline-offset-4"
+                    >
+                      Check source listing
+                    </a>
+                  </article>
+                ))}
+              </section>
+            )}
             {cinemaGroups.size === 0 && <ShowtimeList showtimes={[]} />}
           </div>
           <p className="mt-5 border-t border-white/[.08] pt-4 text-[11px] leading-5 text-white/40">
-            Movie metadata and cinema inventory are separate. Only showtimes
-            stored in CineView are listed. Selecting a showtime opens the
-            booking preview; seat selection and payment are planned for a later
-            phase.
+            CineView showtimes use local seat inventory and booking rules.
+            Imported listings are dated references with source links; they have
+            no verified CineView prices or seat inventory and cannot be booked
+            here.
           </p>
         </aside>
       </div>
